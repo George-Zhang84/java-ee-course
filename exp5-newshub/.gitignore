@@ -23,5 +23,11 @@ Thumbs.db
 
 # 临时文件
 .tmp/
+.tmp*/
 docs/_probe/
+docs/template-*.txt
+docs/report-assets/
 frontend/.e2e-*.mjs
+frontend/.render*.mjs
+frontend/figures*.html
+.edge-*/
