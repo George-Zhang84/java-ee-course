@@ -321,6 +321,7 @@ dashboard_img = crop_copy(SHOTS / "admin-dashboard-live.png", ASSETS / "dashboar
 source_test_img = crop_copy(SHOTS / "admin-source-test.png", ASSETS / "source-test-report.jpg", (360, 120, 1080, 620))
 task_img = crop_copy(SHOTS / "admin-task-detail.png", ASSETS / "task-report.jpg", max_width=1440)
 monitor_img = crop_copy(SHOTS / "admin-monitor-live.png", ASSETS / "monitor-report.jpg", max_width=1440)
+ai_img = crop_copy(SHOTS / "ai-collab-window.png", ASSETS / "ai-report.jpg", max_width=1721)
 
 # ---------------------------------------------------------------------------
 # 2. 第三部分：实验过程或算法
@@ -673,21 +674,8 @@ add_bullet("调试与审查：定位编译错误、MyBatis only_full_group_by、
 add_bullet("文档与配图：把设计/测试内容整理为 Markdown，生成报告所需的功能组织、架构、线程模型、ER、时序图。")
 add_body("AI 的输出全部经过本地 mvn test、真实站点抓取、接口冒烟测试与 Playwright 截图验证，"
          "并没有直接复制不可运行的代码；关键并发逻辑（pending 计数、取消回退、幂等 SQL）由开发者逐行检查并跑通。"
-         "图 6 为 AI 协作界面截图占位，提交前替换为实际对话截图。")
-# AI 协作截图占位（浅色框，提交前替换为实际截图）
-placeholder = doc.add_table(rows=1, cols=1)
-placeholder.alignment = WD_TABLE_ALIGNMENT.CENTER
-set_table_borders(placeholder, "D8CDBB")
-cell = placeholder.rows[0].cells[0]
-cell.width = Cm(14.0)
-shade_cell(cell, "F7F2E9")
-set_cell_margins(cell, top=260, start=120, bottom=260, end=120)
-cell.text = ""
-p = cell.paragraphs[0]
-p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-r = p.add_run("此处插入 DeepSeek Harness 对话截图（需求拆解 / 代码生成 / 调试记录）")
-set_run_font(r, "宋体", 10, False, MUTED)
-add_caption("图 6 AI 协作截图（提交前替换）")
+         "图 6 为 DeepSeek Harness 中本次实验的协作界面截图，记录了需求拆解、模板检查与报告生成过程。")
+add_figure(ai_img, 14.0, "图 6 AI 协作界面截图（DeepSeek Harness）")
 
 # 13 其他
 add_h2("13. 其他需要论述和补充的内容")
