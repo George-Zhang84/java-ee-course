@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zhj.newshub.mapper.NewsMapper">
+
+    <sql id="listColumns">
+        n.id,
+        n.title,
+        n.summary,
+        n.cover_image,
+        n.origin,
+        n.publish_time,
+        n.view_count,
+        n.favorite_count,
+        n.category_id,
+        c.code  AS category_code,
+        c.name  AS category_name,
+        c.color AS category_color,
+        s.name  AS source_name,
+        n.word_count
+    </sql>
+
+    <sql id="listFrom">
+        FROM news n
+        JOIN news_category c ON c.id = n.category_id
+        JOIN news_source s ON s.id = n.source_id
+    </sql>
+
+    <select id="selectNewsPage" resultType="com.zhj.newshub.dto.response.NewsListVO">
+        SELECT
+        <include refid="listColumns"/>
+        <include refid="listFrom"/>
+        WHERE n.status = 1
+        <if test="q.categoryId != null">
+            AND n.category_id = #{q.categoryId}
+        </if>
+        <if test="q.keyword != null and q.keyword != ''">
+            AND (n.title LIKE CONCAT('%', #{q.keyword}, '%')
+                 OR n.summary LIKE CONCAT('%', #{q.keyword}, '%'))
+        </if>
+        <choose>
+            <when test="q.sort == 'hot'">
+                ORDER BY n.view_count DESC, n.publish_time DESC, n.id DESC
+            </when>
+            <when test="q.sort == 'oldest'">
+                ORDER BY n.publish_time ASC, n.id ASC
+            </when>
+            <otherwise>
+                ORDER BY n.publish_time DESC, n.id DESC
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="selectNewsDetail" resultType="com.zhj.newshub.dto.response.NewsDetailVO">
+        SELECT
+        <include refid="listColumns"/>,
+        n.content_html,
+        n.content_text,
+        n.author,
+        n.url,
+        n.status,
+        n.crawl_time
+        <include refid="listFrom"/>
+        WHERE n.id = #{id}
+          AND n.status = 1
+    </select>
+
+    <select id="selectHot" resultType="com.zhj.newshub.dto.response.NewsListVO">
+        SELECT
+        <include refid="listColumns"/>
+        <include refid="listFrom"/>
+        WHERE n.status = 1
+        ORDER BY n.view_count DESC, n.favorite_count DESC, n.publish_time DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectRelated" resultType="com.zhj.newshub.dto.response.NewsListVO">
+        SELECT
+        <include refid="listColumns"/>
+        <include refid="listFrom"/>
+        WHERE n.status = 1
+          AND n.category_id = #{categoryId}
+          AND n.id != #{id}
+        ORDER BY n.publish_time DESC, n.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectFavoritePage" resultType="com.zhj.newshub.dto.response.NewsListVO">
+        SELECT
+        <include refid="listColumns"/>
+        FROM favorite f
+        JOIN news n ON n.id = f.news_id
+        JOIN news_category c ON c.id = n.category_id
+        JOIN news_source s ON s.id = n.source_id
+        WHERE f.user_id = #{userId}
+          AND n.status = 1
+        ORDER BY f.created_at DESC, f.id DESC
+    </select>
+
+    <!-- 唯一键冲突时只刷新内容字段，绝不覆盖用户产生的 view_count / favorite_count -->
+    <insert id="insertOnDuplicate">
+        INSERT INTO news (source_id, category_id, title, url, url_md5, summary,
+                          content_html, content_text, cover_image, author, origin,
+                          publish_time, crawl_time, word_count, view_count, favorite_count,
+                          status, content_hash, created_at, updated_at)
+        VALUES (#{n.sourceId}, #{n.categoryId}, #{n.title}, #{n.url}, #{n.urlMd5}, #{n.summary},
+                #{n.contentHtml}, #{n.contentText}, #{n.coverImage}, #{n.author}, #{n.origin},
+                #{n.publishTime}, #{n.crawlTime}, #{n.wordCount}, 0, 0,
+                1, #{n.contentHash}, #{n.createdAt}, #{n.updatedAt})
+        ON DUPLICATE KEY UPDATE
+            source_id      = VALUES(source_id),
+            category_id    = VALUES(category_id),
+            title          = VALUES(title),
+            url            = VALUES(url),
+            summary        = VALUES(summary),
+            content_html   = VALUES(content_html),
+            content_text   = VALUES(content_text),
+            cover_image    = VALUES(cover_image),
+            author         = VALUES(author),
+            origin         = VALUES(origin),
+            publish_time   = VALUES(publish_time),
+            crawl_time     = VALUES(crawl_time),
+            word_count     = VALUES(word_count),
+            status         = 1,
+            content_hash   = VALUES(content_hash),
+            updated_at     = VALUES(updated_at)
+    </insert>
+
+    <update id="incrementViewCount">
+        UPDATE news
+        SET view_count = view_count + 1
+        WHERE id = #{id}
+          AND status = 1
+    </update>
+
+    <update id="changeFavoriteCount">
+        UPDATE news
+        SET favorite_count = GREATEST(0, favorite_count + #{delta})
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectExistingUrlMd5" resultType="java.lang.String">
+        SELECT url_md5
+        FROM news
+        WHERE url_md5 IN
+        <foreach collection="md5List" item="md5" open="(" separator="," close=")">#{md5}</foreach>
+    </select>
+
+    <select id="selectIdByUrlMd5" resultType="java.lang.Long">
+        SELECT id
+        FROM news
+        WHERE url_md5 = #{urlMd5}
+    </select>
+
+    <select id="countByCategory" resultType="com.zhj.newshub.dto.response.CategoryStatVO">
+        SELECT c.id AS category_id,
+               c.name,
+               c.color,
+               COUNT(n.id) AS count
+        FROM news_category c
+        LEFT JOIN news n ON n.category_id = c.id AND n.status = 1
+        WHERE c.enabled = 1
+        GROUP BY c.id, c.name, c.color, c.sort_order
+        ORDER BY c.sort_order
+    </select>
+
+    <select id="countBySource" resultType="com.zhj.newshub.dto.response.SourceStatVO">
+        SELECT s.id AS source_id,
+               s.name,
+               COUNT(n.id) AS count
+        FROM news_source s
+        LEFT JOIN news n ON n.source_id = s.id AND n.status = 1
+        WHERE s.deleted = 0
+        GROUP BY s.id, s.name, s.sort_order
+        ORDER BY s.sort_order
+    </select>
+
+    <select id="countTrend" resultType="com.zhj.newshub.dto.response.TrendPointVO">
+        SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS date,
+               COUNT(*) AS count
+        FROM news
+        WHERE status = 1
+          AND created_at &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        GROUP BY DATE_FORMAT(created_at, '%Y-%m-%d')
+        ORDER BY date
+    </select>
+
+    <select id="sumViews" resultType="long">
+        SELECT COALESCE(SUM(view_count), 0)
+        FROM news
+        WHERE status = 1
+    </select>
+</mapper>

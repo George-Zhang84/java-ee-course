@@ -1,0 +1,149 @@
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+  compression:
+    enabled: true
+    mime-types: application/json,text/html,text/css,application/javascript
+    min-response-size: 2048
+
+spring:
+  application:
+    name: newshub
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  # 使用自定义 JWT 认证，禁用 Spring Boot 默认的内存用户
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:exp5_news}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=true&rewriteBatchedStatements=true&zeroDateTimeBehavior=convertToNull
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:123456}
+    hikari:
+      pool-name: NewsHubHikari
+      minimum-idle: 2
+      maximum-pool-size: 10
+      connection-timeout: 5000
+      idle-timeout: 300000
+      max-lifetime: 1200000
+  jackson:
+    time-zone: Asia/Shanghai
+    date-format: yyyy-MM-dd HH:mm:ss
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+  mvc:
+    async:
+      request-timeout: 60000
+
+mybatis-plus:
+  mapper-locations: classpath*:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# =====================================================================
+# 业务参数：所有抓取行为都可配置，换站点只改 news_source 表或这里的默认值
+# =====================================================================
+newshub:
+  jwt:
+    # 生产必须用环境变量覆盖，HS256 要求 >= 32 字节
+    secret: ${JWT_SECRET:newshub-cqu-news-crawler-jwt-secret-key-change-me-2026}
+    expire-seconds: ${JWT_EXPIRE:7200}
+  cors:
+    allowed-origins:
+      - http://localhost:5173
+      - http://127.0.0.1:5173
+  hot-cache-seconds: 60
+  crawl:
+    enabled: true
+    # 启动时自动跑增量抓取（默认关闭：避免开发时启动即打满线程）
+    auto-start: false
+    user-agent: "NewsHubBot/1.0 (Java EE course project; polite crawler; contact: admin@newshub.local)"
+    connect-timeout-ms: 5000
+    read-timeout-ms: 15000
+    max-page-bytes: 8388608
+    max-retries: 2
+    retry-backoff-ms: 800
+    # 单域名页面 QPS 上限；对校内站点保持礼貌
+    page-qps: 1.0
+    # 图片属于静态资源，可略高，但仍单独限速
+    asset-qps: 4.0
+    default-max-pages: 3
+    hard-max-pages: 50
+    task-timeout-minutes: 30
+    image-localize: true
+    max-images-per-article: 4
+    image-max-bytes: 2097152
+    image-store-dir: ${IMAGE_STORE_DIR:./data/news-images}
+    image-url-prefix: /uploads/news
+    failed-html-dir: ${FAILED_HTML_DIR:./data/failed-html}
+    # 安全：默认拒绝抓取内网/回环地址，避免配置被写成 SSRF 探测入口
+    allow-private-hosts: false
+    # 增量模式：连续遇到 N 条已存在新闻后停止翻页
+    incremental-existing-threshold: 15
+    progress-flush-ms: 2000
+    pools:
+      list:
+        core-size: 2
+        max-size: 4
+        queue-capacity: 50
+      fetch:
+        core-size: 4
+        max-size: 8
+        queue-capacity: 200
+      parse:
+        # core-size = 0 表示按 CPU 核数自动计算
+        core-size: 0
+        max-size: 0
+        queue-capacity: 500
+      image:
+        core-size: 2
+        max-size: 4
+        queue-capacity: 200
+      task:
+        core-size: 2
+        max-size: 4
+        queue-capacity: 20
+  scheduler:
+    enabled: ${AUTO_CRAWL_ENABLED:false}
+    # 每天凌晨 3 点执行增量抓取
+    cron: ${AUTO_CRAWL_CRON:0 0 3 * * ?}
+    max-pages: 2
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+  metrics:
+    tags:
+      application: newshub
+
+logging:
+  level:
+    root: info
+    com.zhj.newshub: info
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId:-}] %logger{40} - %msg%n"

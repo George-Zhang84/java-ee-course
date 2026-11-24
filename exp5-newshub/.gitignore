@@ -1,0 +1,27 @@
+# Java / Maven
+backend/target/
+backend/logs/
+*.log
+
+# 运行期生成的新闻图片与失败快照（可按需保留，不要提交大文件）
+backend/data/
+backend/uploads/
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# 临时文件
+.tmp/
+docs/_probe/
+frontend/.e2e-*.mjs
