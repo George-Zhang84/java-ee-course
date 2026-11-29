@@ -19,7 +19,6 @@ public class NewsHubProperties {
     private Jwt jwt = new Jwt();
     private Cors cors = new Cors();
     private Crawl crawl = new Crawl();
-    private Scheduler scheduler = new Scheduler();
     /** 热榜缓存秒数 */
     private long hotCacheSeconds = 60;
 
@@ -36,12 +35,6 @@ public class NewsHubProperties {
         private List<String> allowedOrigins = new ArrayList<>();
     }
 
-    @Data
-    public static class Scheduler {
-        private boolean enabled = false;
-        private String cron = "0 0 3 * * ?";
-        private int maxPages = 2;
-    }
 
     @Data
     public static class Crawl {

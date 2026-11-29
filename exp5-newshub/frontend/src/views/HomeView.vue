@@ -158,10 +158,10 @@
 
             <div class="side-panel about-mini">
               <div class="side-title">
-                <h3>关于本项目</h3>
+                <h3>关于 NewsHub</h3>
               </div>
               <p>
-                NewsHub 是《Java 企业级应用》实验五作品：Spring Boot 3 负责任务编排与解析，
+                NewsHub 以多线程流水线抓取重庆大学公开新闻，完成结构化解析、图片本地化与编辑化展示。
                 Vue 3 负责阅读体验，多线程流水线与参数化新闻源是核心。
               </p>
               <div class="tech-tags">
@@ -175,7 +175,7 @@
           <div>
             <span class="eyebrow">Data Source</span>
             <p>
-              新闻内容抓取自重庆大学官网公开栏目，遵循单域名 QPS ≤ 1、失败退避、只抓公开页面的礼貌策略。
+              新闻内容抓取自重庆大学官网公开栏目，遵循来源站点的限速与访问策略，只抓公开页面。
               原文版权归重庆大学及原作者所有。
             </p>
           </div>

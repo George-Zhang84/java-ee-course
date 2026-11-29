@@ -27,6 +27,7 @@ DROP TABLE IF EXISTS news_image;
 DROP TABLE IF EXISTS news;
 DROP TABLE IF EXISTS crawl_log;
 DROP TABLE IF EXISTS crawl_item;
+DROP TABLE IF EXISTS crawl_schedule;
 DROP TABLE IF EXISTS crawl_task;
 DROP TABLE IF EXISTS news_source;
 DROP TABLE IF EXISTS news_category;
@@ -168,6 +169,27 @@ CREATE TABLE news_image (
 -- ---------------------------------------------------------------------
 -- 抓取任务
 -- ---------------------------------------------------------------------
+
+-- ---------------------------------------------------------------------
+-- 定时抓取策略：每个新闻源最多一条；next_run_time 由应用计算后落库
+-- ---------------------------------------------------------------------
+CREATE TABLE crawl_schedule (
+    id             BIGINT      NOT NULL AUTO_INCREMENT,
+    source_id      BIGINT      NOT NULL,
+    cron           VARCHAR(80) NOT NULL COMMENT 'Spring 6 位 cron，如 0 0 3 * * ?',
+    mode           VARCHAR(16) NOT NULL DEFAULT 'INCREMENTAL',
+    max_pages      INT         NOT NULL DEFAULT 3,
+    enabled        TINYINT     NOT NULL DEFAULT 0,
+    last_run_time  DATETIME             DEFAULT NULL,
+    next_run_time  DATETIME             DEFAULT NULL,
+    last_task_id   BIGINT               DEFAULT NULL,
+    last_status    VARCHAR(20)          DEFAULT NULL,
+    created_at     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_schedule_source (source_id),
+    KEY idx_schedule_due (enabled, next_run_time)
+) ENGINE = InnoDB COMMENT = '新闻源定时抓取策略';
 CREATE TABLE crawl_task (
     id               BIGINT       NOT NULL AUTO_INCREMENT,
     task_no          VARCHAR(48)  NOT NULL COMMENT '任务编号，日志检索用',

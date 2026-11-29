@@ -12,8 +12,8 @@
         <span class="eyebrow" style="color: var(--gold)">Read · Think · Connect</span>
         <h2>把校园里发生的事，<br />整理成可以慢慢读的新闻。</h2>
         <p>
-          多线程抓取、结构化解析、图片本地化与编辑化阅读。
-          这是《Java 企业级应用》实验五的作品，也是一次把工程做完整的练习。
+          聚合重庆大学公开新闻，提供分类、搜索、热榜与收藏。
+          登录后可以保存阅读记录，管理员可以进入抓取控制台。
         </p>
       </div>
       <div class="auth-meta">CHONGQING UNIVERSITY · 2026 AUTUMN</div>

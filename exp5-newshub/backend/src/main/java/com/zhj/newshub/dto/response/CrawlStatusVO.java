@@ -18,6 +18,10 @@ public class CrawlStatusVO {
     private long todayNew;
     private long totalViews;
     private int runningTaskCount;
+    private double pageQps;
+    private double assetQps;
+    private int incrementalThreshold;
+    private int maxImagesPerArticle;
     private LocalDateTime lastSuccessTime;
     private String lastTaskNo;
     private String lastTaskStatus;

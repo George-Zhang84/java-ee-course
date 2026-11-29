@@ -84,3 +84,9 @@ ON DUPLICATE KEY UPDATE password = VALUES(password),
                         role     = VALUES(role),
                         status   = VALUES(status),
                         updated_at = NOW();
+
+-- 默认定时策略：每天 03:00 增量，默认关闭；可在后台“定时任务”页启用和修改 cron
+INSERT IGNORE INTO crawl_schedule (source_id, cron, mode, max_pages, enabled)
+VALUES (1, '0 0 3 * * ?', 'INCREMENTAL', 3, 0),
+       (2, '0 0 3 * * ?', 'INCREMENTAL', 3, 0),
+       (3, '0 0 3 * * ?', 'INCREMENTAL', 3, 0);

@@ -82,16 +82,16 @@
               <small>Ethics</small>
             </div>
             <div class="policy-row">
-              <span>单域名 QPS</span><strong>≤ 1.0</strong>
+              <span>单域名 QPS</span><strong>≤ {{ Number(data.pageQps || 1).toFixed(1) }}</strong>
             </div>
             <div class="policy-row">
               <span>失败重试</span><strong>指数退避 · 最多 2 次</strong>
             </div>
             <div class="policy-row">
-              <span>增量停止</span><strong>连续 15 条已存在</strong>
+              <span>增量停止</span><strong>连续 {{ data.incrementalThreshold || 15 }} 条已存在</strong>
             </div>
             <div class="policy-row">
-              <span>图片</span><strong>仅正文 · 单篇最多 4 张</strong>
+              <span>图片</span><strong>仅正文 · 单篇最多 {{ data.maxImagesPerArticle || 4 }} 张</strong>
             </div>
             <div class="policy-row">
               <span>内容</span><strong>只抓公开页面 · XSS 白名单</strong>

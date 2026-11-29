@@ -39,6 +39,8 @@ const router = createRouter({
       children: [
         { path: '', name: 'admin-dashboard', component: () => import('@/views/admin/DashboardView.vue') },
         { path: 'sources', name: 'admin-sources', component: () => import('@/views/admin/SourceListView.vue') },
+        { path: 'categories', name: 'admin-categories', component: () => import('@/views/admin/CategoryListView.vue') },
+        { path: 'schedules', name: 'admin-schedules', component: () => import('@/views/admin/ScheduleListView.vue') },
         { path: 'tasks', name: 'admin-tasks', component: () => import('@/views/admin/TaskListView.vue') },
         { path: 'tasks/:id', name: 'admin-task-detail', component: () => import('@/views/admin/TaskDetailView.vue') },
         { path: 'monitor', name: 'admin-monitor', component: () => import('@/views/admin/MonitorView.vue') }
@@ -79,6 +81,8 @@ router.beforeEach(async (to) => {
     register: '注册',
     'admin-dashboard': '管理仪表盘',
     'admin-sources': '新闻源配置',
+    'admin-categories': '分类管理',
+    'admin-schedules': '定时任务',
     'admin-tasks': '抓取任务',
     'admin-task-detail': '任务详情',
     'admin-monitor': '线程池监控'

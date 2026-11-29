@@ -177,6 +177,12 @@ def set_table_borders(table, color="B9AB98"):
     tbl_pr.append(borders)
 
 
+def prevent_row_split(row):
+    tr_pr = row._tr.get_or_add_trPr()
+    cant_split = OxmlElement("w:cantSplit")
+    tr_pr.append(cant_split)
+
+
 def add_table(headers, rows, widths, caption=None, font_size=9, header_fill=RED):
     if caption:
         add_caption(caption, keep_next=True)
@@ -190,6 +196,7 @@ def add_table(headers, rows, widths, caption=None, font_size=9, header_fill=RED)
     tbl_pr.append(layout)
 
     hdr = table.rows[0]
+    prevent_row_split(hdr)
     tr_pr = hdr._tr.get_or_add_trPr()
     tbl_header = OxmlElement("w:tblHeader")
     tbl_header.set(qn("w:val"), "true")
@@ -204,7 +211,9 @@ def add_table(headers, rows, widths, caption=None, font_size=9, header_fill=RED)
                       align=WD_ALIGN_PARAGRAPH.CENTER)
 
     for ri, row in enumerate(rows):
-        cells = table.add_row().cells
+        table_row = table.add_row()
+        prevent_row_split(table_row)
+        cells = table_row.cells
         for ci, value in enumerate(row):
             cell = cells[ci]
             cell.width = Cm(widths[ci])
@@ -316,11 +325,13 @@ add_page_number_footer()
 home_img = crop_copy(SHOTS / "home-final.png", ASSETS / "home-report.jpg", (0, 0, 1440, 1550))
 detail_img = crop_copy(SHOTS / "news-detail-final.png", ASSETS / "detail-report.jpg", (0, 0, 1440, 1780))
 mobile_img = crop_copy(SHOTS / "mobile-home.png", ASSETS / "mobile-report.jpg", (0, 0, 780, 1500))
-login_img = crop_copy(SHOTS / "login.png", ASSETS / "login-report.jpg", max_width=1440)
+login_img = crop_copy(SHOTS / "login-clean.png", ASSETS / "login-report.jpg", max_width=1440)
 dashboard_img = crop_copy(SHOTS / "admin-dashboard-live.png", ASSETS / "dashboard-report.jpg", max_width=1440)
 source_test_img = crop_copy(SHOTS / "admin-source-test.png", ASSETS / "source-test-report.jpg", (360, 120, 1080, 620))
 task_img = crop_copy(SHOTS / "admin-task-detail.png", ASSETS / "task-report.jpg", max_width=1440)
 monitor_img = crop_copy(SHOTS / "admin-monitor-live.png", ASSETS / "monitor-report.jpg", max_width=1440)
+schedule_img = crop_copy(SHOTS / "admin-schedules.png", ASSETS / "schedule-report.jpg", max_width=1440)
+category_img = crop_copy(SHOTS / "admin-categories.png", ASSETS / "category-report.jpg", max_width=1440)
 ai_img = crop_copy(SHOTS / "ai-collab-window.png", ASSETS / "ai-report.jpg", max_width=1721)
 
 # ---------------------------------------------------------------------------
@@ -354,6 +365,8 @@ add_bullet("新闻源配置：名称、编码、分类、列表 URL、列表项/
            "详情标题/日期/正文选择器、来源正则、编码、QPS、最大页数等全部参数化。")
 add_bullet("测试解析：保存前真实抓取列表第一页与第一条详情，返回命中条数、样例、正文长度与 warnings。")
 add_bullet("抓取任务：全量/增量、新建、取消、断点续爬、失败重试；任务详情展示每个 URL 的状态、HTTP 状态、耗时与错误。")
+add_bullet("定时任务：每个新闻源配置独立 cron，后台可启停、修改最大页数、立即运行；调度器扫描到期策略并创建增量任务。")
+add_bullet("分类管理：分类编码、名称、颜色、排序与启停；前台顶部导航与页脚从接口加载，不再写死三个分类。")
 add_bullet("线程池监控：5 个池的 core/max/active/queue/completed、实时曲线、JVM Heap、CPU、Prometheus 指标。")
 add_bullet("操作审计：新闻源与任务的写操作写入 sys_audit_log，记录操作者、目标、IP。")
 
@@ -369,6 +382,8 @@ add_bullet("图片本地化：正文图片按 URL MD5 去重、限速下载、JP
            "源站外链失效后新闻仍可展示。")
 add_bullet("全链路可观测：taskId 贯穿 crawl_task/crawl_item/crawl_log；5 个线程池的自定义 Micrometer Gauge；"
            "后台 2 秒轮询，Prometheus 可长期采集。")
+add_bullet("定时策略产品化：crawl_schedule 按源保存 cron、max_pages、next_run_time；调度器每 30 秒扫描到期策略，"
+           "先推进 next_run_time 再启动任务，重启不丢计划；同源任务互斥，避免重复抓取。")
 add_bullet("工程安全：SSRF 防护（只允许公网 http(s)，拒绝回环/内网/CGNAT）、Jsoup + DOMPurify 双层 XSS 清洗、"
            "JWT 黑名单、BCrypt、登录失败限流、审计日志。")
 
@@ -425,20 +440,20 @@ add_h2("5. 程序的结构或者架构")
 add_h3("（1）代码组织结构")
 add_body("后端按 common/config/security/entity/mapper/crawler/service/controller/dto 分层。"
          "crawler 内部再按 fetch、parse、image、store 拆分，抓取编排由 CrawlTaskRunner、CrawlTaskContext、"
-         "CrawlTaskManager、CrawlProgressReporter、CrawlRecovery、CrawlScheduler 协作完成。")
+         "CrawlTaskManager、CrawlProgressReporter、CrawlRecovery、CrawlScheduleDispatcher 协作完成。")
 add_code("""
 com.zhj.newshub
 ├── common        Result / ResultCode / PageResult / TraceId / GlobalExceptionHandler
 ├── config        NewsHubProperties / 线程池 / Security / MyBatis / Jackson / OpenAPI
 ├── security      JwtUtil / JwtAuthenticationFilter / LoginUser / TokenBlacklist
-├── entity        10 个表实体
+├── entity        11 个表实体
 ├── mapper        MyBatis-Plus Mapper + NewsMapper.xml
 ├── crawler
 │   ├── fetch     HttpPageFetcher / HostRateLimiter / UrlNormalizer / UrlSafetyValidator
 │   ├── parse     SourceParser / ListPageResult / ArticleResult
 │   ├── image     ImageLocalizer
 │   ├── store     NewsStoreService
-│   └── 任务编排  Runner / Context / Manager / ProgressReporter / Recovery / Scheduler
+│   └── 任务编排  Runner / Context / Manager / ProgressReporter / Recovery / ScheduleDispatcher
 ├── service       业务接口与实现
 ├── controller    前台 + controller.admin
 └── dto           request / response
@@ -543,7 +558,7 @@ add_table(
         ["依赖注入", "构造器注入 + @Qualifier 指定 5 个线程池；lombok.config 复制 @Qualifier 注解"],
         ["事务", "@Transactional 用于入库、收藏、新闻源写操作；单条新闻入库与图片记录同事务"],
         ["AOP", "方法级权限、事务代理；统一异常处理与 traceId 过滤器"],
-        ["定时任务", "@Scheduled 抓取进度每 2 秒刷库；每日增量任务默认关闭"],
+        ["定时任务", "crawl_schedule 按源保存 cron；CrawlScheduleDispatcher 每 30 秒扫描到期策略并创建增量任务"],
         ["异步", "ThreadPoolTaskExecutor 显式命名线程，MdcTaskDecorator 传播 traceId"],
         ["健康与指标", "Actuator + Micrometer + Prometheus registry；自定义 newshub.crawl.pool.* Gauge"],
         ["接口文档", "springdoc-openapi，/swagger-ui.html"],
@@ -570,8 +585,8 @@ newshub:
 
 # 10 数据库
 add_h2("10. 实体类和数据库表的详细设计")
-add_body("数据库共 10 张表：sys_user、news_category、news_source、news、news_image、crawl_task、"
-         "crawl_item、crawl_log、favorite、sys_audit_log。核心关系如图 5 所示。")
+add_body("数据库共 11 张表：sys_user、news_category、news_source、news、news_image、crawl_task、"
+         "crawl_item、crawl_log、crawl_schedule、favorite、sys_audit_log。核心关系如图 5 所示。")
 add_figure(FIGS / "04-数据库ER图.png", 13.8, "图 5 核心数据模型（ER 图）")
 add_table(
     ["表", "作用", "关键字段 / 索引"],
@@ -584,6 +599,7 @@ add_table(
         ["crawl_task", "抓取任务", "task_no UK、mode、status、total_urls、各计数、checkpoint_page"],
         ["crawl_item", "URL 级条目", "task_id+url_md5 UK、status、http_status、error_msg"],
         ["crawl_log", "抓取日志", "task_id、level、stage、message、duration_ms"],
+        ["crawl_schedule", "按源定时策略", "source_id UK、cron、max_pages、enabled、next_run_time、last_task_id"],
         ["favorite", "收藏", "user_id+news_id UK"],
         ["sys_audit_log", "管理端审计", "user_id、action、target、ip"]
     ],
@@ -614,6 +630,7 @@ add_table(
         ["CrawlTaskRunner", "任务编排、增量停止、取消检查、失败快照、结果结算"],
         ["CrawlTaskContext / Manager", "pending/LongAdder 计数；同源任务互斥与运行上下文"],
         ["CrawlProgressReporter / Recovery", "每 2 秒刷库；启动恢复 STOPPED"],
+        ["CrawlScheduleService / Dispatcher", "按源 cron 策略；每 30 秒扫描到期任务；状态回写"],
         ["CrawlMetrics / Binder", "线程池指标 + Micrometer Gauge"]
     ],
     widths=[5.4, 8.8],
@@ -667,7 +684,7 @@ if (address.isLoopbackAddress() || address.isSiteLocalAddress()
 add_h2("12. 人工智能应用情况")
 add_body("本项目在开发过程中使用 DeepSeek Harness（DeepSeek 模型）作为 AI 结对工具，主要用在以下环节：")
 add_bullet("需求拆解与方案对比：梳理实验要求、确定前后端分离、参数化新闻源、两级线程池、断点续爬等方案。")
-add_bullet("数据库与接口设计：生成 10 张表的字段草案、REST 路径与统一响应/错误码，再由开发者按真实站点调整。")
+add_bullet("数据库与接口设计：生成 11 张表的字段草案、REST 路径与统一响应/错误码，再由开发者按真实站点调整。")
 add_bullet("样板代码生成：实体、Mapper、Controller、Vue 页面骨架、CSS 设计系统，减少重复劳动。")
 add_bullet("调试与审查：定位编译错误、MyBatis only_full_group_by、取消条目状态、时区差 8 小时、"
            "详情封面重复等问题，并补充单元测试。")
@@ -679,13 +696,14 @@ add_figure(ai_img, 14.0, "图 6 AI 协作界面截图（DeepSeek Harness）")
 
 # 13 其他
 add_h2("13. 其他需要论述和补充的内容")
-add_body("可扩展性：新增学院/交叉创新中心或其他学校时，在后台新增 news_source，填写列表项、标题、链接、日期、"
-         "详情正文选择器与 QPS，测试解析通过后即可启动增量任务；分类可在 news_category 增加，前端自动出现。"
+add_body("可扩展性：当前聚焦重庆大学官网 HTML 抓取，新增同结构学院站点时，在后台新增 news_source，填写列表项、标题、链接、日期、"
+         "详情正文选择器与 QPS，测试解析通过后即可启动增量任务；分类已可在后台维护，前台导航自动同步。"
          "图片存储可替换为 OSS/S3；搜索可从 LIKE 升级为 Elasticsearch；多实例部署可把令牌黑名单、限速器、任务互斥迁移到 Redis。")
 add_body("礼貌抓取与合规：只抓公开新闻页面，不绕过登录、不抓个人数据；单域名 QPS≤1，图片独立限速，失败退避；"
          "新闻版权归重庆大学及原作者所有，本项目仅用于课程实验。")
 add_body("已知限制：只支持服务端渲染 HTML，纯 JS 动态站点需额外浏览器渲染层；搜索使用 MySQL LIKE；"
-         "图片本地化占磁盘（当前约 54 MB）；令牌黑名单与任务互斥为单机实现；管理端暂未提供新闻编辑/下线页面。")
+         "图片本地化默认只取正文前 4 张（其余保留源站外链），占磁盘（当前约 54 MB）；"
+         "令牌黑名单与任务互斥为单机实现；管理端暂未提供新闻编辑/下线页面。")
 
 # ---------------------------------------------------------------------------
 # 3. 第四部分：实验结果、调试过程、总结
@@ -700,12 +718,14 @@ add_table(
     ["指标", "结果"],
     [
         ["新闻总量", "133 条（焦点 43 / 综合 45 / 媒体 45）"],
-        ["本地化图片", "295 张，约 53.7 MB"],
+        ["本地化图片", "295 张，约 53.7 MB；详情实测 25 个 img，23 个加载成功、0 失败"],
         ["新闻源", "3 个重庆大学栏目，全部参数化配置"],
-        ["抓取任务", "13 个（含全量、增量、取消、断点续爬、强杀恢复）"],
+        ["抓取任务", "14 个（含全量、增量、取消、断点续爬、强杀恢复、定时触发）"],
+        ["定时策略", "3 条按源策略；实测启用后自动创建 SCHEDULED 任务并成功"],
+        ["分类管理", "3 个分类可在后台改名称/颜色/排序/启停，前台导航动态加载"],
         ["单元测试", "13/13 通过（解析 / URL / SSRF / 并发上下文）"],
         ["API 冒烟", "7/7 通过（登录、新闻、分类、热榜、抓取动态、仪表盘、线程池）"],
-        ["前端构建", "2272 modules，npm run build 通过"],
+        ["前端构建", "2276 modules，npm run build 通过"],
         ["浏览器联调", "Playwright 全流程 0 pageerror / 0 console error"]
     ],
     widths=[3.6, 10.6],
@@ -725,6 +745,12 @@ add_figure(task_img, 13.5, "图 11 抓取任务详情")
 add_figure(monitor_img, 13.0, "图 12 线程池实时监控")
 add_body("移动端适配如图 13 所示，390×844 下 Hero、标题、元信息、图片与按钮均正常，无横向滚动。")
 add_figure(mobile_img, 6.2, "图 13 移动端首页")
+add_body("定时任务如图 14：每个源一条策略，展示 cron、最大页数、启停状态、下次运行、上次运行与上次结果；"
+         "调度器每 30 秒扫描到期策略，先推进 next_run_time 再创建增量任务，避免重复触发。")
+add_figure(schedule_img, 12.8, "图 14 按新闻源配置定时任务")
+add_body("分类管理如图 15：分类编码用于路由，名称/颜色/排序用于展示；分类被引用时只允许停用，不删除，"
+         "前台顶部导航与页脚从 /api/categories 动态加载。")
+add_figure(category_img, 12.8, "图 15 分类管理")
 
 add_h2("（二）主要问题与调试过程")
 add_body("实验过程中遇到并解决了以下问题，均可在提交的代码与测试记录中追溯：")
@@ -746,7 +772,16 @@ add_table(
         ["监控拒绝次数恒 0", "CallerRuns 未统计",
          "CountingCallerRunsPolicy + PoolMetricsRegistry"],
         ["详情 title 为空", "doc.title() 偶发为空",
-         "title 元素 + <title> 正则兜底"]
+         "title 元素 + <title> 正则兜底"],
+        ["详情图片 404", "数据库是 /uploads/news/...，接口却返回 1004 资源不存在",
+         "新增 StoragePathResolver：IDE/项目根与 backend 工作目录统一解析到 backend/data；"
+         "WebMvcConfig、ImageLocalizer、HtmlSnapshotService 共用"],
+        ["定时状态停在 PENDING", "任务成功后 crawl_schedule.last_status 仍是 PENDING",
+         "扫描器每轮 refreshLastStatuses()，按 last_task_id 同步任务最终状态"],
+        ["禁用策略 next_run_time 不清空", "MyBatis-Plus 默认忽略 null 字段",
+         "@TableField(updateStrategy = ALWAYS) 允许写 null"],
+        ["分类导航写死", "SiteHeader/Footer 固定 focus/comprehensive/media",
+         "新增分类管理 API/页面，导航改为 /api/categories 动态加载"]
     ],
     widths=[3.4, 5.4, 5.4],
     caption="表 8 主要问题与修复"

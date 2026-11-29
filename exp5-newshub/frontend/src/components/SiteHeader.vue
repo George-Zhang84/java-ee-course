@@ -78,6 +78,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowDown, Menu, Search, Setting, Star, SwitchButton } from '@element-plus/icons-vue'
+import { categoryApi } from '@/api'
 import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
@@ -87,11 +88,19 @@ const user = useUserStore()
 const keyword = ref(route.query.keyword || '')
 const mobileOpen = ref(false)
 const scrolled = ref(false)
-const navCategories = [
-  { code: 'focus', name: '焦点' },
-  { code: 'comprehensive', name: '综合' },
-  { code: 'media', name: '媒体' }
-]
+const navCategories = ref([])
+
+async function loadCategories () {
+  try {
+    navCategories.value = await categoryApi.list()
+  } catch {
+    // 导航失败不阻塞页面；首页仍可通过分类接口重试
+  }
+}
+
+function onCategoriesChanged () {
+  loadCategories()
+}
 
 const isHome = computed(() => route.name === 'home')
 const avatarText = computed(() => (user.displayName || 'U').slice(0, 1).toUpperCase())
@@ -116,6 +125,13 @@ async function handleCommand (command) {
 function onScroll () {
   scrolled.value = window.scrollY > 8
 }
-onMounted(() => window.addEventListener('scroll', onScroll, { passive: true }))
-onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
+onMounted(() => {
+  loadCategories()
+  window.addEventListener('newshub:categories-changed', onCategoriesChanged)
+  window.addEventListener('scroll', onScroll, { passive: true })
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('newshub:categories-changed', onCategoriesChanged)
+  window.removeEventListener('scroll', onScroll)
+})
 </script>

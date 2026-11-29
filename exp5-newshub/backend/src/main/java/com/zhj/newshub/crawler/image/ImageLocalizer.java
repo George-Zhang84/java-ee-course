@@ -1,6 +1,7 @@
 package com.zhj.newshub.crawler.image;
 
 import com.zhj.newshub.config.NewsHubProperties;
+import com.zhj.newshub.config.StoragePathResolver;
 import com.zhj.newshub.crawler.fetch.BinaryPage;
 import com.zhj.newshub.crawler.fetch.HostRateLimiter;
 import com.zhj.newshub.crawler.fetch.HttpPageFetcher;
@@ -29,7 +30,6 @@ import java.io.ByteArrayOutputStream;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -56,6 +56,7 @@ import java.util.concurrent.TimeoutException;
 public class ImageLocalizer {
 
     private final NewsHubProperties properties;
+    private final StoragePathResolver storagePathResolver;
     private final HttpPageFetcher fetcher;
     private final HostRateLimiter rateLimiter;
     private final NewsImageMapper newsImageMapper;
@@ -64,11 +65,13 @@ public class ImageLocalizer {
     private final Map<String, String> localCache = new ConcurrentHashMap<>();
 
     public ImageLocalizer(NewsHubProperties properties,
+                          StoragePathResolver storagePathResolver,
                           HttpPageFetcher fetcher,
                           HostRateLimiter rateLimiter,
                           NewsImageMapper newsImageMapper,
                           @Qualifier("crawlImageExecutor") Executor imageExecutor) {
         this.properties = properties;
+        this.storagePathResolver = storagePathResolver;
         this.fetcher = fetcher;
         this.rateLimiter = rateLimiter;
         this.newsImageMapper = newsImageMapper;
@@ -179,7 +182,7 @@ public class ImageLocalizer {
             }
             String md5 = UrlNormalizer.md5(url);
             String month = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMM"));
-            Path root = Paths.get(properties.getCrawl().getImageStoreDir()).toAbsolutePath().normalize();
+            Path root = storagePathResolver.getImageStoreDir();
             Path dir = root.resolve(month);
             Files.createDirectories(dir);
 

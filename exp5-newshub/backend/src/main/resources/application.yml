@@ -115,11 +115,9 @@ newshub:
         core-size: 2
         max-size: 4
         queue-capacity: 20
-  scheduler:
-    enabled: ${AUTO_CRAWL_ENABLED:false}
-    # 每天凌晨 3 点执行增量抓取
-    cron: ${AUTO_CRAWL_CRON:0 0 3 * * ?}
-    max-pages: 2
+  schedule:
+    # 定时策略扫描间隔（毫秒）
+    scan-ms: 30000
 
 springdoc:
   swagger-ui:

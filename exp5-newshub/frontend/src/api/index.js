@@ -48,5 +48,13 @@ export const adminApi = {
   cancelTask: (id) => http.post(`/admin/tasks/${id}/cancel`),
   resumeTask: (id) => http.post(`/admin/tasks/${id}/resume`),
   taskItems: (id, params) => http.get(`/admin/tasks/${id}/items`, { params }),
-  taskLogs: (id, params) => http.get(`/admin/tasks/${id}/logs`, { params })
+  taskLogs: (id, params) => http.get(`/admin/tasks/${id}/logs`, { params }),
+
+  schedules: () => http.get('/admin/schedules'),
+  updateSchedule: (sourceId, data) => http.put(`/admin/schedules/${sourceId}`, data),
+  runSchedule: (sourceId) => http.post(`/admin/schedules/${sourceId}/run`),
+
+  categories: () => http.get('/admin/categories'),
+  createCategory: (data) => http.post('/admin/categories', data),
+  updateCategory: (id, data) => http.put(`/admin/categories/${id}`, data)
 }

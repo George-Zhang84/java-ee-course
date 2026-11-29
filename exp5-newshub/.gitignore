@@ -1,4 +1,4 @@
-# Java / Maven
+﻿# Java / Maven
 backend/target/
 backend/logs/
 *.log
@@ -31,3 +31,6 @@ frontend/.e2e-*.mjs
 frontend/.render*.mjs
 frontend/figures*.html
 .edge-*/
+# 临时探测脚本
+.tmp-*
+frontend/.tmp-*.mjs

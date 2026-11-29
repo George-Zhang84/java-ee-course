@@ -70,7 +70,7 @@
           </div>
           <div>
             <b>域名令牌桶</b>
-            <p>Guava RateLimiter 按 host 共享，单域名页面 QPS ≤ 1；图片使用独立桶，避免拖慢正文抓取。</p>
+            <p>Guava RateLimiter 按 host 共享，具体页面 QPS 上限由源配置决定；图片使用独立桶，避免拖慢正文抓取。</p>
           </div>
           <div>
             <b>可恢复</b>

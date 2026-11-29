@@ -1,6 +1,6 @@
 export function formatDate (value, withTime = false) {
   if (!value) return '—'
-  const date = new Date(String(value).replace(/-/g, '/'))
+  const date = new Date(String(value).replace('T', ' ').replace(/-/g, '/'))
   if (Number.isNaN(date.getTime())) return String(value).slice(0, 10)
   const pad = (n) => String(n).padStart(2, '0')
   const datePart = `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())}`

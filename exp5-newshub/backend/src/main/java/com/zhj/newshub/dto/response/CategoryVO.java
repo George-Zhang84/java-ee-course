@@ -11,5 +11,6 @@ public class CategoryVO {
     private String color;
     private String description;
     private Integer sortOrder;
+    private Integer enabled;
     private Long newsCount;
 }

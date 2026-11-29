@@ -89,7 +89,7 @@
     <el-dialog v-model="startVisible" title="新建抓取任务" width="460px" :close-on-click-modal="false">
       <el-form ref="startFormRef" :model="startForm" :rules="startRules" label-position="top">
         <el-form-item label="新闻源" prop="sourceId">
-          <el-select v-model="startForm.sourceId" placeholder="选择新闻源" style="width: 100%">
+          <el-select v-model="startForm.sourceId" placeholder="选择新闻源" style="width: 100%" @change="onSourceChange">
             <el-option v-for="source in sources" :key="source.id" :label="source.name" :value="source.id" />
           </el-select>
         </el-form-item>
@@ -100,13 +100,17 @@
           </el-radio-group>
           <div class="mode-hint">
             {{ startForm.mode === 'INCREMENTAL'
-              ? '只抓新新闻；连续 15 条已存在后停止翻页，适合每天定时跑。'
+              ? '只抓新新闻；连续命中已存在条目后停止翻页，适合定时增量。'
               : '重新抓取并更新已存在新闻，适合首次导入或站点改版后回填。' }}
           </div>
         </el-form-item>
         <el-form-item label="最大页数">
           <el-input-number v-model="startForm.maxPages" :min="1" :max="50" controls-position="right" style="width: 100%" />
-          <div class="mode-hint">单页约 15 条，按 1 QPS 估算 3 页约 1 分钟（含图片）。</div>
+          <div class="mode-hint">
+            {{ selectedSource
+              ? `当前源：最大 ${startForm.maxPages} 页，QPS ${Number(selectedSource.qps).toFixed(1)}；实际耗时取决于每页条数、图片数量与网络状况。`
+              : '实际耗时取决于每页条数、QPS、图片数量与网络状况。' }}
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -142,6 +146,12 @@ const startRules = { sourceId: [{ required: true, message: '请选择新闻源',
 let timer = null
 
 const hasRunning = computed(() => tasks.value.some((task) => ['RUNNING', 'PENDING'].includes(task.status)))
+const selectedSource = computed(() => sources.value.find((source) => source.id === startForm.sourceId))
+
+function onSourceChange (sourceId) {
+  const source = sources.value.find((item) => item.id === sourceId)
+  startForm.maxPages = source?.maxPages || 3
+}
 
 function progress (row) {
   if (!row.totalUrls) return row.status === 'SUCCESS' ? 100 : 0

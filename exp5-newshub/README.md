@@ -30,6 +30,8 @@ NewsHub 抓取重庆大学官网「重大新闻」栏目下的三个公开栏目
 
 - 仪表盘：新闻总量、今日新增、阅读/收藏、分类分布、7 日入库趋势、最近任务
 - 新闻源配置：CSS 选择器、分页、编码、QPS、页数全部参数化
+- 分类管理：分类编码、名称、颜色、排序、启停；前台导航与页脚动态同步
+- 定时任务：每个新闻源独立 cron、最大页数、启停、下次运行时间、立即运行
 - 测试解析：保存前真实抓取一页列表 + 一条详情，返回命中条数、标题、日期、正文长度与样例
 - 抓取任务：全量 / 增量、新建、取消、断点续爬、失败重试
 - 任务详情：条目级状态、HTTP 状态、失败原因、抓取日志（taskId 贯穿）
@@ -125,7 +127,14 @@ docker exec mysql-rbac sh -c "mysql -uroot -p123456 < /tmp/newshub-sql/01-schema
 docker exec mysql-rbac sh -c "mysql -uroot -p123456 < /tmp/newshub-sql/02-seed.sql"
 ```
 
-数据库名 `exp5_news`，10 张表，见 [sql/01-schema.sql](sql/01-schema.sql)。
+数据库名 `exp5_news`，11 张表，见 [sql/01-schema.sql](sql/01-schema.sql)。
+
+已有库不重建时，只执行定时策略迁移：
+
+```powershell
+docker cp .\sql\03-schedule.sql mysql-rbac:/tmp/03-schedule.sql
+docker exec mysql-rbac sh -c "mysql -uroot -p123456 < /tmp/03-schedule.sql"
+```
 
 ### 5.3 启动后端
 
@@ -139,6 +148,10 @@ mvn spring-boot:run
 - Swagger：<http://localhost:8080/swagger-ui.html>
 - 健康检查：<http://localhost:8080/actuator/health>
 - Prometheus：`/actuator/prometheus`（需 ADMIN JWT）
+
+图片目录默认 `./data/news-images`，由 `StoragePathResolver` 统一解析：
+无论从项目根还是 `backend` 启动，都会落到 `backend/data/news-images`。生产环境建议显式设置
+`IMAGE_STORE_DIR` 为绝对路径。
 
 ### 5.4 启动前端
 
@@ -154,7 +167,7 @@ npm run dev
 
 | 角色 | 用户名 | 密码 | 用途 |
 |---|---|---|---|
-| 管理员 | `admin` | `Admin@123456` | 新闻源、抓取任务、线程监控 |
+| 管理员 | `admin` | `Admin@123456` | 新闻源、分类、定时任务、抓取任务、线程监控 |
 | 普通用户 | `demo` | `Demo@123456` | 浏览、搜索、收藏 |
 
 > 生产部署必须替换 `JWT_SECRET` 与演示密码。
@@ -177,7 +190,7 @@ exp5-newshub/
 │   │   ├── common/             统一响应、错误码、traceId、异常
 │   │   ├── config/             线程池、安全、MyBatis、Jackson、OpenAPI
 │   │   ├── security/           JWT、过滤器、401/403、令牌黑名单
-│   │   ├── entity/ mapper/     10 张表的实体与 Mapper
+│   │   ├── entity/ mapper/     11 张表的实体与 Mapper
 │   │   ├── crawler/            抓取核心
 │   │   │   ├── fetch/          HttpClient、限速、URL 规范化、SSRF 校验
 │   │   │   ├── parse/          Jsoup 列表/详情解析、XSS 清洗

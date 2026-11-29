@@ -1,6 +1,6 @@
 package com.zhj.newshub.crawler;
 
-import com.zhj.newshub.config.NewsHubProperties;
+import com.zhj.newshub.config.StoragePathResolver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -8,7 +8,6 @@ import org.springframework.stereotype.Service;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 
 /**
  * 解析失败时保存原始 HTML 快照，便于站点改版后回溯选择器。
@@ -20,15 +19,14 @@ public class HtmlSnapshotService {
 
     private static final int MAX_SNAPSHOT_BYTES = 4 * 1024 * 1024;
 
-    private final NewsHubProperties properties;
+    private final StoragePathResolver storagePathResolver;
 
     public String save(Long taskId, String urlMd5, String html) {
         if (html == null || html.isEmpty() || html.length() > MAX_SNAPSHOT_BYTES) {
             return null;
         }
         try {
-            Path dir = Paths.get(properties.getCrawl().getFailedHtmlDir())
-                    .toAbsolutePath().normalize().resolve(String.valueOf(taskId));
+            Path dir = storagePathResolver.getFailedHtmlDir().resolve(String.valueOf(taskId));
             Files.createDirectories(dir);
             Path file = dir.resolve(urlMd5 + ".html");
             Files.writeString(file, html, StandardCharsets.UTF_8);

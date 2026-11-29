@@ -1,6 +1,7 @@
 package com.zhj.newshub.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.zhj.newshub.config.NewsHubProperties;
 import com.zhj.newshub.crawler.CrawlTaskManager;
 import com.zhj.newshub.dto.response.CrawlStatusVO;
 import com.zhj.newshub.dto.response.DashboardVO;
@@ -37,6 +38,7 @@ public class StatsServiceImpl implements StatsService {
     private final SysUserMapper userMapper;
     private final CrawlTaskMapper taskMapper;
     private final CrawlTaskManager taskManager;
+    private final NewsHubProperties properties;
 
     @Override
     public CrawlStatusVO crawlStatus() {
@@ -50,6 +52,10 @@ public class StatsServiceImpl implements StatsService {
                 .ge(News::getCreatedAt, LocalDate.now().atStartOfDay()))));
         vo.setTotalViews(newsMapper.sumViews());
         vo.setRunningTaskCount(taskManager.runningCount());
+        vo.setPageQps(properties.getCrawl().getPageQps());
+        vo.setAssetQps(properties.getCrawl().getAssetQps());
+        vo.setIncrementalThreshold(properties.getCrawl().getIncrementalExistingThreshold());
+        vo.setMaxImagesPerArticle(properties.getCrawl().getMaxImagesPerArticle());
 
         CrawlTask latestSuccess = taskMapper.selectLatestSuccess();
         if (latestSuccess != null) {
