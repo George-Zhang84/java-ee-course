@@ -63,7 +63,7 @@ const user = useUserStore()
 
 const nav = [
   { to: '/admin', label: '仪表盘', icon: DataLine, match: 'admin-dashboard', title: '仪表盘', subtitle: '新闻存量、抓取趋势与运行状态' },
-  { to: '/admin/sources', label: '新闻源配置', icon: Document, match: 'admin-sources', title: '新闻源配置', subtitle: 'CSS 选择器、分页、限速参数化；换站点不改代码' },
+  { to: '/admin/sources', label: '新闻源配置', icon: Document, match: 'admin-sources', title: '新闻源配置', subtitle: 'CSS 选择器、分页、限速参数化；仅适配服务端 HTML 站点' },
   { to: '/admin/categories', label: '分类管理', icon: CollectionTag, match: 'admin-categories', title: '分类管理', subtitle: '分类编码、名称、颜色与排序；前台导航自动同步' },
   { to: '/admin/schedules', label: '定时任务', icon: Timer, match: 'admin-schedules', title: '定时任务', subtitle: '按新闻源配置 cron，自动创建增量抓取任务' },
   { to: '/admin/tasks', label: '抓取任务', icon: List, match: 'admin-tasks', title: '抓取任务', subtitle: '全量 / 增量 / 断点续爬 / 失败重试' },

@@ -4,7 +4,7 @@
       <div class="panel-head">
         <div>
           <h3>参数化新闻源</h3>
-          <small>选择器、分页、编码、限速全部存库；新增学院/交叉创新中心站点只需加一行配置</small>
+          <small>选择器、分页、编码、限速全部存库；仅适配可直接取得服务端 HTML 的同类站点</small>
         </div>
         <div style="display: flex; gap: 8px">
           <el-button size="small" @click="load">刷新</el-button>
@@ -17,6 +17,12 @@
         <span><b>01</b> 列表项选择器命中 &lt;li&gt;，标题/链接/日期分别取</span>
         <span><b>02</b> 下一页选择器跟随站点分页，不写死页码规律</span>
         <span><b>03</b> 保存前先“测试解析”，确认正文与图片都能抓到</span>
+      </div>
+      <div class="capability-note">
+        <b>能力边界</b>
+        支持：服务端直接返回 HTML、分页可通过下一页链接或 <code>{page}</code> 模板发现、无需登录/验证码的公开页面。
+        不支持：JS 动态渲染、JSON API、WAF/412 挑战、无限滚动、登录或验证码页面。
+        新增站点不是“填个 URL 自动识别”，仍需查看网页源代码、配置选择器并测试解析。
       </div>
     </div>
 
@@ -380,6 +386,24 @@ onMounted(async () => {
   color: var(--red);
   font-family: var(--mono);
   font-size: 10px;
+}
+.capability-note {
+  margin-top: 14px;
+  padding: 10px 12px;
+  color: var(--muted);
+  background: var(--paper-soft);
+  border-left: 2px solid var(--red);
+  font-size: 10.5px;
+  line-height: 1.8;
+}
+.capability-note b {
+  margin-right: 6px;
+  color: var(--ink);
+  font-family: var(--serif);
+}
+.capability-note code {
+  color: var(--red);
+  font-family: var(--mono);
 }
 .source-name {
   font-family: var(--serif);
