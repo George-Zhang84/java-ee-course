@@ -366,7 +366,7 @@ add_bullet("新闻源配置：名称、编码、分类、列表 URL、列表项/
 add_bullet("测试解析：保存前真实抓取列表第一页与第一条详情，返回命中条数、样例、正文长度与 warnings。")
 add_bullet("抓取任务：全量/增量、新建、取消、断点续爬、失败重试；任务详情展示每个 URL 的状态、HTTP 状态、耗时与错误。")
 add_bullet("定时任务：每个新闻源配置独立 cron，后台可启停、修改最大页数、立即运行；调度器扫描到期策略并创建增量任务。")
-add_bullet("分类管理：分类编码、名称、颜色、排序与启停；前台顶部导航与页脚从接口加载，不再写死三个分类。")
+add_bullet("分类管理：分类编码、名称、颜色、排序与启停；前台顶部导航与页脚从接口加载，不再写死三个分类；无引用的分类可删除，有引用时拒绝并提示。")
 add_bullet("线程池监控：5 个池的 core/max/active/queue/completed、实时曲线、JVM Heap、CPU、Prometheus 指标。")
 add_bullet("操作审计：新闻源与任务的写操作写入 sys_audit_log，记录操作者、目标、IP。")
 
@@ -562,7 +562,7 @@ add_table(
         ["异步", "ThreadPoolTaskExecutor 显式命名线程，MdcTaskDecorator 传播 traceId"],
         ["健康与指标", "Actuator + Micrometer + Prometheus registry；自定义 newshub.crawl.pool.* Gauge"],
         ["接口文档", "springdoc-openapi，/swagger-ui.html"],
-        ["测试", "spring-boot-starter-test + JUnit 5 + AssertJ，13 个纯单元测试不依赖 MySQL"]
+        ["测试", "spring-boot-starter-test + JUnit 5 + AssertJ，22 个纯单元测试不依赖 MySQL"]
     ],
     widths=[3.2, 11.0],
     caption="表 4 Spring Boot 使用方式"
@@ -721,9 +721,9 @@ add_table(
         ["本地化图片", "295 张，约 53.7 MB；详情实测 25 个 img，23 个加载成功、0 失败"],
         ["新闻源", "3 个重庆大学栏目，全部参数化配置"],
         ["抓取任务", "14 个（含全量、增量、取消、断点续爬、强杀恢复、定时触发）"],
+        ["分类管理", "分类可在后台改名称/颜色/排序/启停；无引用可删除，有引用拒绝"],
         ["定时策略", "3 条按源策略；实测启用后自动创建 SCHEDULED 任务并成功"],
-        ["分类管理", "3 个分类可在后台改名称/颜色/排序/启停，前台导航动态加载"],
-        ["单元测试", "13/13 通过（解析 / URL / SSRF / 并发上下文）"],
+        ["单元测试", "22/22 通过（解析 / URL / SSRF / 重定向 / 调度 / 分类删除）"],
         ["API 冒烟", "7/7 通过（登录、新闻、分类、热榜、抓取动态、仪表盘、线程池）"],
         ["前端构建", "2276 modules，npm run build 通过"],
         ["浏览器联调", "Playwright 全流程 0 pageerror / 0 console error"]
@@ -748,8 +748,8 @@ add_figure(mobile_img, 6.2, "图 13 移动端首页")
 add_body("定时任务如图 14：每个源一条策略，展示 cron、最大页数、启停状态、下次运行、上次运行与上次结果；"
          "调度器每 30 秒扫描到期策略，先推进 next_run_time 再创建增量任务，避免重复触发。")
 add_figure(schedule_img, 12.8, "图 14 按新闻源配置定时任务")
-add_body("分类管理如图 15：分类编码用于路由，名称/颜色/排序用于展示；分类被引用时只允许停用，不删除，"
-         "前台顶部导航与页脚从 /api/categories 动态加载。")
+add_body("分类管理如图 15：分类编码用于路由，名称/颜色/排序用于展示；无新闻源/新闻引用的分类可以删除，"
+         "有引用时后端拒绝并提示先迁移或停用；前台顶部导航与页脚从 /api/categories 动态加载。")
 add_figure(category_img, 12.8, "图 15 分类管理")
 
 add_h2("（二）主要问题与调试过程")

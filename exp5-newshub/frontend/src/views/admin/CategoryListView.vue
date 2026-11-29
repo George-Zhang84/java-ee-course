@@ -14,7 +14,7 @@
         </div>
       </div>
       <div class="category-note">
-        分类被新闻源或新闻引用时不提供删除，只能停用；这样不会让已有新闻变成“无分类”状态。
+        无新闻源/新闻引用的分类可以删除；已有引用时后端会拒绝，请先迁移新闻或停用分类。
       </div>
     </div>
 
@@ -31,6 +31,9 @@
         <el-table-column label="新闻数" width="90">
           <template #default="{ row }">{{ row.newsCount || 0 }}</template>
         </el-table-column>
+        <el-table-column label="源数" width="80">
+          <template #default="{ row }">{{ row.sourceCount || 0 }}</template>
+        </el-table-column>
         <el-table-column label="排序" width="80">
           <template #default="{ row }">{{ row.sortOrder }}</template>
         </el-table-column>
@@ -41,9 +44,10 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="100" fixed="right">
+        <el-table-column label="操作" width="150" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+            <el-button link type="danger" size="small" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -84,7 +88,7 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { adminApi } from '@/api'
 
@@ -154,6 +158,26 @@ async function save () {
     load()
   } finally {
     saving.value = false
+  }
+}
+
+async function remove (row) {
+  try {
+    await ElMessageBox.confirm(
+      `确定删除分类「${row.name}」？只有未被新闻源和新闻引用的分类可以删除。`,
+      '删除分类',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await adminApi.deleteCategory(row.id)
+    ElMessage.success('分类已删除')
+    window.dispatchEvent(new CustomEvent('newshub:categories-changed'))
+    load()
+  } catch {
+    // 后端会返回“已被引用，不能删除”的具体错误，http 拦截器已提示
   }
 }
 

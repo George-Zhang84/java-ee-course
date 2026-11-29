@@ -33,6 +33,7 @@ public class HttpPageFetcher {
     private static final Pattern META_HTTP_EQUIV =
             Pattern.compile("http-equiv\\s*=\\s*[\"']?content-type[\"']?[^>]*content\\s*=\\s*[\"'][^\"']*charset=([a-zA-Z0-9_\\-]+)",
                     Pattern.CASE_INSENSITIVE);
+    private static final int MAX_REDIRECTS = 5;
 
     private final NewsHubProperties properties;
     private final UrlSafetyValidator safetyValidator;
@@ -43,7 +44,8 @@ public class HttpPageFetcher {
         this.safetyValidator = safetyValidator;
         this.client = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(properties.getCrawl().getConnectTimeoutMs()))
-                .followRedirects(HttpClient.Redirect.NORMAL)
+                // 手动跟随重定向：每一跳都要重新做 SSRF 校验
+                .followRedirects(HttpClient.Redirect.NEVER)
                 .version(HttpClient.Version.HTTP_1_1)
                 .build();
     }
@@ -102,34 +104,60 @@ public class HttpPageFetcher {
     }
 
     private BinaryPage fetchPageBytes(String url, String accept) throws FetchException {
-        safetyValidator.validate(url);
         long start = System.currentTimeMillis();
+        String currentUrl = url;
         try {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofMillis(properties.getCrawl().getReadTimeoutMs()))
-                    .header("User-Agent", properties.getCrawl().getUserAgent())
-                    .header("Accept", accept)
-                    .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.6")
-                    .GET()
-                    .build();
-            HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
-            long elapsed = System.currentTimeMillis() - start;
-            int status = response.statusCode();
-            if (status < 200 || status >= 300) {
-                throw new FetchException("HTTP " + status + " " + url, status, isRetryable(status));
+            for (int redirects = 0; ; redirects++) {
+                safetyValidator.validate(currentUrl);
+                HttpRequest request = HttpRequest.newBuilder(URI.create(currentUrl))
+                        .timeout(Duration.ofMillis(properties.getCrawl().getReadTimeoutMs()))
+                        .header("User-Agent", properties.getCrawl().getUserAgent())
+                        .header("Accept", accept)
+                        .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.6")
+                        .GET()
+                        .build();
+                HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+                int status = response.statusCode();
+
+                if (isRedirect(status)) {
+                    if (redirects >= MAX_REDIRECTS) {
+                        throw new FetchException("重定向次数过多 " + url, status, false);
+                    }
+                    String location = response.headers().firstValue("Location").orElse("");
+                    if (location.isBlank()) {
+                        throw new FetchException("重定向缺少 Location " + currentUrl, status, false);
+                    }
+                    URI next;
+                    try {
+                        next = URI.create(currentUrl).resolve(location);
+                    } catch (IllegalArgumentException e) {
+                        throw new FetchException("重定向地址非法 " + location, status, false);
+                    }
+                    if (next.getScheme() == null
+                            || (!"http".equalsIgnoreCase(next.getScheme()) && !"https".equalsIgnoreCase(next.getScheme()))) {
+                        throw new FetchException("重定向到非 http(s) 地址 " + next, status, false);
+                    }
+                    log.debug("跟随重定向 status={} from={} to={}", status, currentUrl, next);
+                    currentUrl = next.toString();
+                    continue;
+                }
+
+                long elapsed = System.currentTimeMillis() - start;
+                if (status < 200 || status >= 300) {
+                    throw new FetchException("HTTP " + status + " " + currentUrl, status, isRetryable(status));
+                }
+                byte[] body = response.body();
+                long maxBytes = properties.getCrawl().getMaxPageBytes();
+                if (body == null || body.length == 0) {
+                    throw new FetchException("响应体为空 " + currentUrl, status, true);
+                }
+                if (body.length > maxBytes) {
+                    throw new FetchException("响应体超过上限 " + body.length + " > " + maxBytes, status, false);
+                }
+                String contentType = response.headers().firstValue("Content-Type").orElse("");
+                log.debug("抓取成功 status={} bytes={} elapsed={}ms url={}", status, body.length, elapsed, currentUrl);
+                return new BinaryPage(status, body, contentType, currentUrl, elapsed, 1);
             }
-            byte[] body = response.body();
-            long maxBytes = properties.getCrawl().getMaxPageBytes();
-            if (body == null || body.length == 0) {
-                throw new FetchException("响应体为空 " + url, status, true);
-            }
-            if (body.length > maxBytes) {
-                throw new FetchException("响应体超过上限 " + body.length + " > " + maxBytes, status, false);
-            }
-            String contentType = response.headers().firstValue("Content-Type").orElse("");
-            String finalUrl = response.uri().toString();
-            log.debug("抓取成功 status={} bytes={} elapsed={}ms url={}", status, body.length, elapsed, finalUrl);
-            return new BinaryPage(status, body, contentType, finalUrl, elapsed, 1);
         } catch (FetchException e) {
             throw e;
         } catch (InterruptedException e) {
@@ -138,6 +166,10 @@ public class HttpPageFetcher {
         } catch (IOException | IllegalArgumentException e) {
             throw new FetchException("网络异常 " + e.getMessage() + " " + url, e, true);
         }
+    }
+
+    private boolean isRedirect(int status) {
+        return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
     }
 
     private void sleepBackoff(long baseBackoff, int attempt, String url, FetchException cause) throws FetchException {

@@ -13,4 +13,5 @@ public class CategoryVO {
     private Integer sortOrder;
     private Integer enabled;
     private Long newsCount;
+    private Long sourceCount;
 }

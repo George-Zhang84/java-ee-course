@@ -40,35 +40,34 @@ public class CrawlScheduleDispatcher {
             try {
                 next = scheduleService.nextRun(schedule.getCron(), now);
             } catch (BizException e) {
-                scheduleService.advance(schedule, null, "INVALID_CRON");
+                scheduleService.disable(schedule, "INVALID_CRON");
                 log.warn("定时策略 cron 非法 scheduleId={} cron={}", schedule.getId(), schedule.getCron());
                 continue;
             }
             try {
                 if (next == null) {
-                    scheduleService.advance(schedule, null, "INVALID_CRON");
+                    scheduleService.disable(schedule, "INVALID_CRON");
                     log.warn("定时策略没有下一次执行时间 scheduleId={} cron={}", schedule.getId(), schedule.getCron());
                     continue;
                 }
                 NewsSource source = sourceMapper.selectById(schedule.getSourceId());
                 if (source == null || source.getEnabled() == null || source.getEnabled() != 1) {
-                    scheduleService.advance(schedule, next, "SOURCE_DISABLED");
+                    scheduleService.markSkipped(schedule, next, "SOURCE_DISABLED");
                     log.info("跳过定时任务：新闻源不存在或已停用 sourceId={}", schedule.getSourceId());
                     continue;
                 }
 
-                // 先推进时间再启动，避免扫描器在任务启动期间重复触发
-                scheduleService.advance(schedule, next, CrawlStatus.TASK_PENDING);
                 CrawlTask task = taskService.startScheduled(source.getId(),
                         schedule.getMaxPages() == null ? 3 : schedule.getMaxPages(), "定时任务");
-                scheduleService.markResult(schedule, task.getId(), CrawlStatus.TASK_PENDING);
+                scheduleService.markStarted(schedule, next, task.getId());
                 log.info("定时任务已创建 scheduleId={} source={} taskId={} next={}",
                         schedule.getId(), source.getName(), task.getId(), next);
             } catch (BizException e) {
-                scheduleService.markResult(schedule, null, "SKIPPED");
+                // 同源已有任务/线程池满：保留本次到期时间，下一轮继续尝试
+                scheduleService.markRetry(schedule, "SKIPPED");
                 log.warn("定时任务未启动 scheduleId={} reason={}", schedule.getId(), e.getMessage());
             } catch (Exception e) {
-                scheduleService.markResult(schedule, null, "FAILED");
+                scheduleService.markRetry(schedule, "FAILED");
                 log.error("定时任务异常 scheduleId={}", schedule.getId(), e);
             }
         }

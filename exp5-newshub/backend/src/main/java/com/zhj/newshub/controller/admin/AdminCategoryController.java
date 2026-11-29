@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 管理端：新闻分类维护。只做增改/启停，不做删除，避免新闻与源出现悬空分类。
+ * 管理端：新闻分类维护。无新闻源/新闻引用时允许删除，有引用时由业务层拒绝。
  */
 @RestController
 @RequestMapping("/api/admin/categories")
@@ -50,5 +51,12 @@ public class AdminCategoryController {
         CategoryVO vo = categoryService.update(id, request);
         auditService.record("UPDATE_CATEGORY", "category:" + id, vo.getName(), http);
         return Result.ok(vo);
+    }
+
+    @DeleteMapping("/{id}")
+    public Result<Void> delete(@PathVariable Long id, HttpServletRequest http) {
+        categoryService.delete(id);
+        auditService.record("DELETE_CATEGORY", "category:" + id, "deleted", http);
+        return Result.ok(null);
     }
 }

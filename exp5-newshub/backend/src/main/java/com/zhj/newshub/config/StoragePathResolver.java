@@ -57,17 +57,23 @@ public class StoragePathResolver {
         }
         Path cwd = Paths.get(System.getProperty("user.dir")).toAbsolutePath().normalize();
         Path primary = cwd.resolve(raw).normalize();
+        // 从工程根启动时，backend/pom.xml 是比“根目录下恰好存在 data”更可靠的判据；
+        // 避免旧版本在根目录留下的空 data 目录覆盖 backend/data 的历史图片。
+        Path backendModule = cwd.resolve("backend");
+        if (Files.isRegularFile(backendModule.resolve("pom.xml"))) {
+            return backendModule.resolve(raw).normalize();
+        }
         if (Files.isDirectory(primary)) {
             return primary;
         }
         // IDE 常以项目根为工作目录，而数据目录在 backend 下
-        Path underBackend = cwd.resolve("backend").resolve(raw).normalize();
+        Path underBackend = backendModule.resolve(raw).normalize();
         if (Files.isDirectory(underBackend)) {
             return underBackend;
         }
         // 全新环境：如果当前目录下存在 backend，就把运行期数据放在 backend 下，
         // 与 mvn spring-boot:run 的默认工作目录保持一致
-        if (Files.isDirectory(cwd.resolve("backend"))) {
+        if (Files.isDirectory(backendModule)) {
             return underBackend;
         }
         return primary;

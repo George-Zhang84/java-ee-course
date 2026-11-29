@@ -1,6 +1,7 @@
 package com.zhj.newshub.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.zhj.newshub.common.BizException;
 import com.zhj.newshub.common.ResultCode;
 import com.zhj.newshub.config.NewsHubProperties;
@@ -108,13 +109,22 @@ public class CrawlScheduleServiceImpl implements CrawlScheduleService {
             schedule.setMaxPages(pages);
             schedule.setEnabled(0);
             schedule.setCreatedAt(now);
+            schedule.setLastRunTime(now);
+            schedule.setLastTaskId(task.getId());
+            schedule.setLastStatus(CrawlStatus.TASK_PENDING);
             scheduleMapper.insert(schedule);
+            return task;
         }
-        schedule.setLastRunTime(now);
-        schedule.setLastTaskId(task.getId());
-        schedule.setLastStatus(CrawlStatus.TASK_PENDING);
-        schedule.setUpdatedAt(now);
-        scheduleMapper.updateById(schedule);
+
+        LocalDateTime next = schedule.getEnabled() != null && schedule.getEnabled() == 1
+                ? nextRun(schedule.getCron(), now) : schedule.getNextRunTime();
+        scheduleMapper.update(null, new LambdaUpdateWrapper<CrawlSchedule>()
+                .eq(CrawlSchedule::getId, schedule.getId())
+                .set(CrawlSchedule::getLastRunTime, now)
+                .set(CrawlSchedule::getLastTaskId, task.getId())
+                .set(CrawlSchedule::getLastStatus, CrawlStatus.TASK_PENDING)
+                .set(CrawlSchedule::getNextRunTime, next)
+                .set(CrawlSchedule::getUpdatedAt, now));
         return task;
     }
 
@@ -129,21 +139,55 @@ public class CrawlScheduleServiceImpl implements CrawlScheduleService {
     }
 
     @Override
-    public void advance(CrawlSchedule schedule, LocalDateTime nextRun, String status) {
+    public void markStarted(CrawlSchedule schedule, LocalDateTime nextRun, Long taskId) {
         LocalDateTime now = LocalDateTime.now();
+        scheduleMapper.update(null, new LambdaUpdateWrapper<CrawlSchedule>()
+                .eq(CrawlSchedule::getId, schedule.getId())
+                .set(CrawlSchedule::getNextRunTime, nextRun)
+                .set(CrawlSchedule::getLastRunTime, now)
+                .set(CrawlSchedule::getLastTaskId, taskId)
+                .set(CrawlSchedule::getLastStatus, CrawlStatus.TASK_PENDING)
+                .set(CrawlSchedule::getUpdatedAt, now));
         schedule.setNextRunTime(nextRun);
         schedule.setLastRunTime(now);
-        schedule.setLastStatus(status);
-        schedule.setUpdatedAt(now);
-        scheduleMapper.updateById(schedule);
+        schedule.setLastTaskId(taskId);
+        schedule.setLastStatus(CrawlStatus.TASK_PENDING);
     }
 
     @Override
-    public void markResult(CrawlSchedule schedule, Long taskId, String status) {
-        schedule.setLastTaskId(taskId);
+    public void markSkipped(CrawlSchedule schedule, LocalDateTime nextRun, String status) {
+        LocalDateTime now = LocalDateTime.now();
+        scheduleMapper.update(null, new LambdaUpdateWrapper<CrawlSchedule>()
+                .eq(CrawlSchedule::getId, schedule.getId())
+                .set(CrawlSchedule::getNextRunTime, nextRun)
+                .set(CrawlSchedule::getLastStatus, status)
+                .set(CrawlSchedule::getUpdatedAt, now));
+        schedule.setNextRunTime(nextRun);
         schedule.setLastStatus(status);
-        schedule.setUpdatedAt(LocalDateTime.now());
-        scheduleMapper.updateById(schedule);
+    }
+
+    @Override
+    public void markRetry(CrawlSchedule schedule, String status) {
+        LocalDateTime now = LocalDateTime.now();
+        scheduleMapper.update(null, new LambdaUpdateWrapper<CrawlSchedule>()
+                .eq(CrawlSchedule::getId, schedule.getId())
+                .set(CrawlSchedule::getLastStatus, status)
+                .set(CrawlSchedule::getUpdatedAt, now));
+        schedule.setLastStatus(status);
+    }
+
+    @Override
+    public void disable(CrawlSchedule schedule, String status) {
+        LocalDateTime now = LocalDateTime.now();
+        scheduleMapper.update(null, new LambdaUpdateWrapper<CrawlSchedule>()
+                .eq(CrawlSchedule::getId, schedule.getId())
+                .set(CrawlSchedule::getEnabled, 0)
+                .set(CrawlSchedule::getNextRunTime, null)
+                .set(CrawlSchedule::getLastStatus, status)
+                .set(CrawlSchedule::getUpdatedAt, now));
+        schedule.setEnabled(0);
+        schedule.setNextRunTime(null);
+        schedule.setLastStatus(status);
     }
 
     @Override
@@ -159,7 +203,10 @@ public class CrawlScheduleServiceImpl implements CrawlScheduleService {
             if (!task.getStatus().equals(schedule.getLastStatus())) {
                 schedule.setLastStatus(task.getStatus());
                 schedule.setUpdatedAt(LocalDateTime.now());
-                scheduleMapper.updateById(schedule);
+                scheduleMapper.update(null, new LambdaUpdateWrapper<CrawlSchedule>()
+                        .eq(CrawlSchedule::getId, schedule.getId())
+                        .set(CrawlSchedule::getLastStatus, task.getStatus())
+                        .set(CrawlSchedule::getUpdatedAt, LocalDateTime.now()));
             }
         }
     }

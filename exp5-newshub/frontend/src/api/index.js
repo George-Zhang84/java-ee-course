@@ -56,5 +56,6 @@ export const adminApi = {
 
   categories: () => http.get('/admin/categories'),
   createCategory: (data) => http.post('/admin/categories', data),
-  updateCategory: (id, data) => http.put(`/admin/categories/${id}`, data)
+  updateCategory: (id, data) => http.put(`/admin/categories/${id}`, data),
+  deleteCategory: (id) => http.delete(`/admin/categories/${id}`)
 }
