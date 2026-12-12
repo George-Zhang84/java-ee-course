@@ -22,7 +22,7 @@ import java.util.StringJoiner;
  * <ol>
  *   <li>把 MDC 中的 traceId 带到下游，保证一条链路日志可串联；</li>
  *   <li>把 {@link UserContext} 中的用户与权限写入头；</li>
- *   <li>用内部密钥对"方法+路径+用户+时间+随机串"签名。</li>
+ *   <li>用内部密钥对"方法+路径+用户+时间+随机串+角色+权限"签名。</li>
  * </ol>
  *
  * @author 张豪杰
@@ -47,6 +47,8 @@ public class FeignIdentityInterceptor implements RequestInterceptor {
 
         LoginUser user = UserContext.get();
         Long userId = null;
+        String roles = null;
+        String permissions = null;
         if (user != null) {
             userId = user.getUserId();
             if (userId != null) {
@@ -55,14 +57,17 @@ public class FeignIdentityInterceptor implements RequestInterceptor {
             if (user.getUsername() != null) {
                 template.header(SecurityHeaders.USERNAME, user.getUsername());
             }
-            template.header(SecurityHeaders.ROLES, join(user.getRoles()));
-            template.header(SecurityHeaders.PERMISSIONS, join(user.getPermissions()));
+            roles = join(user.getRoles());
+            permissions = join(user.getPermissions());
+            template.header(SecurityHeaders.ROLES, roles);
+            template.header(SecurityHeaders.PERMISSIONS, permissions);
         }
 
         long timestamp = InternalSigner.nowMillis();
         String nonce = InternalSigner.newNonce();
         String signPath = resolvePath(template);
-        String signature = signer.sign(template.method(), signPath, userId, timestamp, nonce);
+        String signature = signer.sign(template.method(), signPath, userId, timestamp, nonce,
+                roles, permissions);
         log.debug("Feign 签名 path={} method={} userId={} ts={} nonce={} sig={}",
                 signPath, template.method(), userId, timestamp, nonce,
                 signature.substring(0, 8));

@@ -47,10 +47,10 @@ function Login($username, $password) {
     return $null
 }
 
-function Sign($method, $path, $userId) {
+function Sign($method, $path, $userId, $roles = '', $permissions = '') {
     $ts = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
     $nonce = [guid]::NewGuid().ToString('N')
-    $payload = "$method`n$path`n$userId`n$ts`n$nonce"
+    $payload = "$method`n$path`n$userId`n$ts`n$nonce`n$roles`n$permissions"
     $hmac = [System.Security.Cryptography.HMACSHA256]::new([Text.Encoding]::UTF8.GetBytes($secret))
     $hash = $hmac.ComputeHash([Text.Encoding]::UTF8.GetBytes($payload))
     $sig = ([BitConverter]::ToString($hash)).Replace('-', '').ToLower()
@@ -58,7 +58,7 @@ function Sign($method, $path, $userId) {
 }
 
 function SignedApi($method, $path, $userId) {
-    $s = Sign $method $path $userId
+    $s = Sign $method $path $userId 'USER'
     $headers = @{
         'X-User-Id' = "$userId"; 'X-Username' = 'buyer1'; 'X-Roles' = 'USER'
         'X-Timestamp' = "$($s.ts)"; 'X-Nonce' = $s.nonce; 'X-Signature' = $s.sig

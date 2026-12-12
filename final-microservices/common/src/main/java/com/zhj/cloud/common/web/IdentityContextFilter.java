@@ -16,7 +16,11 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+
 import java.io.IOException;
+import java.time.Duration;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -31,7 +35,8 @@ import java.util.UUID;
  *   <li>生成或沿用 traceId，写入 MDC 与响应头，供日志检索；</li>
  *   <li>路径含 {@code ;}、{@code //}、点段或可疑编码：直接 400（防止前缀判断被绕过）；</li>
  *   <li>{@code /actuator/**} 直接放行（健康检查不能被鉴权挡住）；</li>
- *   <li>带 {@code X-Signature} 的请求：校验 HMAC 与时间窗，通过后把身份头还原成 {@link LoginUser}；</li>
+ *   <li>带 {@code X-Signature} 的请求：校验 HMAC（含角色与权限头）、时间窗与 nonce 唯一性，
+ *       通过后把身份头还原成 {@link LoginUser}；</li>
  *   <li>不带签名但访问 {@code /internal/**}：拒绝（内部接口只能由网关或服务间签名调用）；</li>
  *   <li>其余请求：视为匿名，<b>不读取</b>任何身份头，客户端伪造 {@code X-User-Id} 无效。</li>
  * </ol>
@@ -56,8 +61,21 @@ public class IdentityContextFilter extends OncePerRequestFilter {
 
     private final InternalSigner signer;
 
+    /**
+     * @brief 已使用过的 nonce（防重放）
+     *
+     * 保留时长取签名时间窗的 2 倍：时间窗外的旧请求本来就会因时间戳被拒，
+     * 窗口内的重复 nonce 则在这里拦住。按单实例部署设计，存在本机内存；
+     * 同一服务多实例时需改为 Redis {@code SET NX EX}。
+     */
+    private final Cache<String, Boolean> seenNonces;
+
     public IdentityContextFilter(InternalSigner signer) {
         this.signer = signer;
+        this.seenNonces = Caffeine.newBuilder()
+                .expireAfterWrite(Duration.ofSeconds(signer.getMaxSkewSeconds() * 2))
+                .maximumSize(200_000)
+                .build();
     }
 
     @Override
@@ -91,7 +109,17 @@ public class IdentityContextFilter extends OncePerRequestFilter {
                 Long userId = parseLong(request.getHeader(SecurityHeaders.USER_ID));
                 long timestamp = parseLong(request.getHeader(SecurityHeaders.TIMESTAMP), 0L);
                 String nonce = request.getHeader(SecurityHeaders.NONCE);
-                boolean valid = signer.verify(request.getMethod(), path, userId, timestamp, nonce, signature);
+                String rolesHeader = request.getHeader(SecurityHeaders.ROLES);
+                String permissionsHeader = request.getHeader(SecurityHeaders.PERMISSIONS);
+                boolean valid = signer.verify(request.getMethod(), path, userId, timestamp, nonce,
+                        rolesHeader, permissionsHeader, signature);
+                // 签名通过后再登记 nonce：先登记会让伪造请求把合法 nonce 提前占掉
+                if (valid && seenNonces.asMap().putIfAbsent(nonce, Boolean.TRUE) != null) {
+                    log.warn("拒绝重放请求 path={} nonce={} traceId={}", path, nonce, traceId);
+                    writeError(response, HttpServletResponse.SC_UNAUTHORIZED,
+                            ResultCode.INVALID_SIGNATURE.getCode(), "请求已被处理过，请勿重放");
+                    return;
+                }
                 if (!valid) {
                     log.warn("内部签名校验失败 path={} method={} userId={} ts={} nonce={} sig={} traceId={}",
                             path, request.getMethod(), userId, timestamp, nonce,
@@ -103,8 +131,8 @@ public class IdentityContextFilter extends OncePerRequestFilter {
                 UserContext.set(LoginUser.builder()
                         .userId(userId)
                         .username(request.getHeader(SecurityHeaders.USERNAME))
-                        .roles(splitToSet(request.getHeader(SecurityHeaders.ROLES)))
-                        .permissions(splitToSet(request.getHeader(SecurityHeaders.PERMISSIONS)))
+                        .roles(splitToSet(rolesHeader))
+                        .permissions(splitToSet(permissionsHeader))
                         .build());
             } else if (path.startsWith("/internal/")) {
                 writeError(response, HttpServletResponse.SC_UNAUTHORIZED,

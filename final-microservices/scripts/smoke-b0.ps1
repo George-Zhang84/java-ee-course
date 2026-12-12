@@ -58,7 +58,7 @@ try {
     $secret = 'dev-only-internal-sign-secret-please-change'
     $ts = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
     $nonce = [guid]::NewGuid().ToString('N')
-    $payload = "GET`n/internal/ping`n3`n$ts`n$nonce"
+    $payload = "GET`n/internal/ping`n3`n$ts`n$nonce`n`n"  # 末尾两段：X-Roles、X-Permissions（本请求均为空）
     $hmac = [System.Security.Cryptography.HMACSHA256]::new([Text.Encoding]::UTF8.GetBytes($secret))
     $sig = ([BitConverter]::ToString($hmac.ComputeHash([Text.Encoding]::UTF8.GetBytes($payload)))).Replace('-', '').ToLower()
     $r = Invoke-RestMethod 'http://127.0.0.1:8104/internal/ping' -TimeoutSec 10 -Headers @{

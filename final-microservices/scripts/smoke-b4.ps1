@@ -46,10 +46,10 @@ function Login($username, $password) {
     return $null
 }
 
-function Sign($method, $path, $userId) {
+function Sign($method, $path, $userId, $roles = '', $permissions = '') {
     $ts = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
     $nonce = [guid]::NewGuid().ToString('N')
-    $payload = "$method`n$path`n$userId`n$ts`n$nonce"
+    $payload = "$method`n$path`n$userId`n$ts`n$nonce`n$roles`n$permissions"
     $hmac = [System.Security.Cryptography.HMACSHA256]::new([Text.Encoding]::UTF8.GetBytes($secret))
     $sig = ([BitConverter]::ToString($hmac.ComputeHash([Text.Encoding]::UTF8.GetBytes($payload)))).Replace('-', '').ToLower()
     return @{ userId = $userId; ts = $ts; nonce = $nonce; sig = $sig }

@@ -17,10 +17,10 @@ function Check($name, $ok, $detail) {
     else { $script:fail++; Write-Host ("[FAIL] {0,-42} {1}" -f $name, $detail) -ForegroundColor Red }
 }
 
-function Sign($method, $path, $userId) {
+function Sign($method, $path, $userId, $roles = '', $permissions = '') {
     $ts = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
     $nonce = [guid]::NewGuid().ToString('N')
-    $payload = "$method`n$path`n$userId`n$ts`n$nonce"
+    $payload = "$method`n$path`n$userId`n$ts`n$nonce`n$roles`n$permissions"
     $hmac = [System.Security.Cryptography.HMACSHA256]::new([Text.Encoding]::UTF8.GetBytes($secret))
     $hash = $hmac.ComputeHash([Text.Encoding]::UTF8.GetBytes($payload))
     $sig = ([BitConverter]::ToString($hash)).Replace('-', '').ToLower()
@@ -90,7 +90,7 @@ catch { Check 'unsigned /internal -> 401' ($_.Exception.Response.StatusCode.valu
 Write-Host ''
 Write-Host '=== 7. signed call + Feign identity propagation ==='
 try {
-    $s = Sign 'GET' '/internal/ping' 3
+    $s = Sign 'GET' '/internal/ping' 3 'USER,SELLER'
     $headers = @{
         'X-User-Id'     = '3'
         'X-Username'    = 'buyer1'

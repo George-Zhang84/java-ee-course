@@ -93,12 +93,14 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
         if (user != null) {
             long timestamp = InternalSigner.nowMillis();
             String nonce = InternalSigner.newNonce();
-            String signature = signer.sign(method, path, user.getUserId(), timestamp, nonce);
+            String roles = String.join(",", user.getRoles());
+            String permissions = String.join(",", user.getPermissions());
+            String signature = signer.sign(method, path, user.getUserId(), timestamp, nonce, roles, permissions);
 
             builder.header(SecurityHeaders.USER_ID, String.valueOf(user.getUserId()));
             builder.header(SecurityHeaders.USERNAME, nullToEmpty(user.getUsername()));
-            builder.header(SecurityHeaders.ROLES, String.join(",", user.getRoles()));
-            builder.header(SecurityHeaders.PERMISSIONS, String.join(",", user.getPermissions()));
+            builder.header(SecurityHeaders.ROLES, roles);
+            builder.header(SecurityHeaders.PERMISSIONS, permissions);
             builder.header(SecurityHeaders.TIMESTAMP, String.valueOf(timestamp));
             builder.header(SecurityHeaders.NONCE, nonce);
             builder.header(SecurityHeaders.SIGNATURE, signature);
