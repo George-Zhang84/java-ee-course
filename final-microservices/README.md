@@ -34,7 +34,7 @@ powershell -File scripts\start-local.ps1
 Start-Sleep -Seconds 50
 powershell -File scripts\status.ps1        # 8 个端口 UP + Nacos 8 个服务
 
-# 3. 回归（12 个脚本，含故障演练）
+# 3. 回归（13 个脚本，含故障演练）
 powershell -File scripts\run-all.ps1
 powershell -File scripts\drill-b7.ps1
 
@@ -54,7 +54,7 @@ final-microservices/
 ├── auth|user|product|order|wallet|notify|file/   七个业务服务
 ├── frontend/            Vue3 单页应用（与实验四一致，仅余额来源改为查钱包）
 ├── sql/                 5 个 schema、20 张表、演示数据（按序号顺序执行）
-├── scripts/             启动/停止/状态/12 个回归/故障演练/源码打包
+├── scripts/             启动/停止/状态/13 个回归/故障演练/源码打包
 ├── deploy/              docker-compose 一键部署（MySQL/Redis/Nacos/8 服务/nginx）
 └── docs/                00-微服务改造方案、01-进度与交接
 ```
