@@ -70,6 +70,58 @@ public class TokenBlacklist {
     }
 
     /**
+     * @brief 令指定用户在某时刻之前签发的全部令牌失效
+     *
+     * 用于"管理员重置密码"、"管理员禁用账号"场景：此时不知道用户持有哪些令牌，
+     * 只能在 Redis 记录一个"有效起始时间戳"，网关/服务在解析 JWT 后对照检查。
+     *
+     * <p>JWT 的 iat 只精确到秒，因此截止时间向下取整到秒：同一秒内重新登录拿到的新令牌
+     * 不会被误杀；代价是与吊销发生在同一秒内签发的旧令牌仍然有效（窗口不超过 1 秒）。
+     *
+     * @param userId 用户 id
+     * @param validAfterMillis 该时间之前签发的令牌一律视为已吊销（通常填当前时刻）
+     * @param expireMs 记录在 Redis 中的 TTL（取令牌最长有效期，过期后旧令牌本身也已失效）
+     */
+    public void invalidateUser(Long userId, long validAfterMillis, long expireMs) {
+        if (userId == null) {
+            return;
+        }
+        String key = RedisKeys.TOKEN_VALID_AFTER + userId;
+        long cutoff = validAfterMillis / 1000L * 1000L;
+        try {
+            redis.opsForValue().set(key, String.valueOf(cutoff), Duration.ofMillis(expireMs));
+            log.info("用户令牌批量失效 userId={} validAfter={}", userId, validAfterMillis);
+        } catch (Exception ex) {
+            log.warn("用户令牌批量失效写入 Redis 失败 userId={}：{}", userId, ex.getMessage());
+        }
+    }
+
+    /**
+     * @brief 检查此令牌是否因用户级别失效策略而无效
+     * @param userId 用户 id（从 JWT 解析出的 sub）
+     * @param issuedAtMillis JWT iat 字段（毫秒）
+     * @return 已失效返回 true
+     */
+    public boolean isInvalidatedByUser(Long userId, Long issuedAtMillis) {
+        if (userId == null || issuedAtMillis == null) {
+            return false;
+        }
+        // 与黑名单一致：Redis 故障期间短路放行，避免每个请求都等超时
+        if (degradedCache.getIfPresent(DEGRADED_KEY) != null) {
+            return false;
+        }
+        String key = RedisKeys.TOKEN_VALID_AFTER + userId;
+        try {
+            String value = redis.opsForValue().get(key);
+            return value != null && issuedAtMillis < Long.parseLong(value);
+        } catch (Exception ex) {
+            markDegraded();
+            log.warn("用户令牌时间戳查询失败 userId={}，降级放行：{}", userId, ex.getMessage());
+            return false;
+        }
+    }
+
+    /**
      * @brief 吊销令牌
      * @param token 完整 JWT
      * @param expireAtMillis 令牌自身过期时间戳（毫秒），黑名单只需保留到此刻

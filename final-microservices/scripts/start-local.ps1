@@ -6,10 +6,14 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$env:JAVA_HOME = 'F:\Java\ms-21.0.12.1'
-$root = 'F:\Code\java-ee-course\final-microservices'
+# 已配置 JAVA_HOME 时沿用，否则回落到本机 JDK 21
+if (-not $env:JAVA_HOME) { $env:JAVA_HOME = 'F:\Java\ms-21.0.12.1' }
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $logdir = Join-Path $root 'logs'
 New-Item -ItemType Directory -Force -Path $logdir | Out-Null
+# 记录本脚本启动的进程号，stop-local.ps1 按 PID 停止，避免误杀占用同端口的其它程序
+$piddir = Join-Path $logdir 'pids'
+New-Item -ItemType Directory -Force -Path $piddir | Out-Null
 
 $ports = @{ auth = 8101; user = 8102; product = 8103; order = 8104; wallet = 8106; notify = 8107; file = 8105; gateway = 8080 }
 # 内存预算：宿主 15.6G 且在跑 IDE/浏览器，8 个 JVM 必须压在 1.8G 以内
@@ -42,11 +46,12 @@ foreach ($s in $Services) {
         '-Dfile.encoding=UTF-8',
         '-jar', $jar
     )
-    Start-Process -FilePath "$env:JAVA_HOME\bin\java.exe" -ArgumentList $jvmArgs -WindowStyle Hidden `
+    $proc = Start-Process -FilePath "$env:JAVA_HOME\bin\java.exe" -ArgumentList $jvmArgs -WindowStyle Hidden -PassThru `
         -WorkingDirectory $root `
         -RedirectStandardOutput (Join-Path $logdir "$s.out.log") `
         -RedirectStandardError (Join-Path $logdir "$s.err.log")
-    Write-Host "started $s on port $($ports[$s]) heap -Xmx$($heap[$s])"
+    Set-Content -Path (Join-Path $piddir "$s.pid") -Value $proc.Id -Encoding ascii
+    Write-Host "started $s on port $($ports[$s]) pid $($proc.Id) heap -Xmx$($heap[$s])"
 }
 
 Write-Host ''

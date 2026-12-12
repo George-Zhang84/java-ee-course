@@ -8,7 +8,7 @@
 $ErrorActionPreference = 'Continue'
 $gw = 'http://127.0.0.1:8080'
 $direct = 'http://127.0.0.1:8101'
-$root = 'F:\Code\java-ee-course\final-microservices'
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $pass = 0
 $fail = 0
 

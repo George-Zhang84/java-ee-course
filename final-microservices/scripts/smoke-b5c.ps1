@@ -51,7 +51,7 @@ $files = @('10-user-schema.sql','11-user-data.sql','20-product-schema.sql','21-p
            '30-wallet-schema.sql','31-wallet-data.sql','40-order-schema.sql','41-order-data.sql',
            '50-notify-schema.sql','51-notify-data.sql')
 foreach ($f in $files) {
-    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "F:\Code\java-ee-course\final-microservices\sql\$f" -NoNewWindow -Wait | Out-Null
+    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "$PSScriptRoot\..\sql\$f" -NoNewWindow -Wait | Out-Null
 }
 Write-Host 'fixtures reset'
 
@@ -129,7 +129,7 @@ Check 'outbox ORDER_TIMEOUT recorded' ([int]$evt -ge 1) "count=$evt"
 Write-Host ''
 Write-Host '=== 5. restore fixtures ==='
 foreach ($f in $files) {
-    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "F:\Code\java-ee-course\final-microservices\sql\$f" -NoNewWindow -Wait | Out-Null
+    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "$PSScriptRoot\..\sql\$f" -NoNewWindow -Wait | Out-Null
 }
 $credit = (Sql "SELECT credit_score FROM user_db.sys_user WHERE id=5;").Trim()
 Check 'fixture restored (102)' ($credit -eq '102') "credit=$credit"

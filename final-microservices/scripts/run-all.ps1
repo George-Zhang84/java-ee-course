@@ -3,7 +3,7 @@
 $scripts = @(
     'smoke-b0.ps1', 'smoke-b1.ps1', 'smoke-b2a.ps1', 'smoke-b2b.ps1',
     'smoke-b3a.ps1', 'smoke-b3b.ps1', 'smoke-b4.ps1', 'smoke-b5a.ps1',
-    'smoke-b5b.ps1', 'smoke-b5c.ps1', 'smoke-b6.ps1', 'smoke-b1-rate.ps1'
+    'smoke-b5b.ps1', 'smoke-b5c.ps1', 'smoke-b6.ps1', 'smoke-b8-revoke.ps1', 'smoke-b1-rate.ps1'
 )
 $dir = $PSScriptRoot
 $results = @()

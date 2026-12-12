@@ -54,7 +54,7 @@ $files = @('10-user-schema.sql','11-user-data.sql','20-product-schema.sql','21-p
            '30-wallet-schema.sql','31-wallet-data.sql','40-order-schema.sql','41-order-data.sql',
            '50-notify-schema.sql','51-notify-data.sql')
 foreach ($f in $files) {
-    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "F:\Code\java-ee-course\final-microservices\sql\$f" -NoNewWindow -Wait | Out-Null
+    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "$PSScriptRoot\..\sql\$f" -NoNewWindow -Wait | Out-Null
 }
 Write-Host 'fixtures reset'
 
@@ -158,9 +158,10 @@ Write-Host '=== 7. expired offer sweep ==='
 # insert an already-expired PENDING offer for buyer2 on product 2 (locked now, but expiry only checks time)
 docker exec mysql-rbac mysql -uroot -p123456 -N -e "INSERT INTO order_db.bargain_offer (product_id,buyer_id,seller_id,offer_price,message,status,expire_time,create_time) VALUES (2,4,5,110.00,'expired fixture','PENDING',DATE_SUB(NOW(), INTERVAL 1 HOUR),DATE_SUB(NOW(), INTERVAL 25 HOUR));" 2>$null | Out-Null
 $expiredId = (Sql "SELECT id FROM order_db.bargain_offer WHERE message='expired fixture';").Trim()
-Write-Host "waiting up to 90s for expire task to sweep offer $expiredId"
+# 扫描周期 60s，且其它脚本重置夹具时会短暂删表导致某次扫描失败，故等待覆盖两个以上周期
+Write-Host "waiting up to 150s for expire task to sweep offer $expiredId"
 $swept = $false
-for ($i = 0; $i -lt 18; $i++) {
+for ($i = 0; $i -lt 30; $i++) {
     Start-Sleep -Seconds 5
     $st = (Sql "SELECT status FROM order_db.bargain_offer WHERE id=$expiredId;").Trim()
     if ($st -eq 'EXPIRED') { $swept = $true; break }
@@ -170,7 +171,7 @@ Check 'expired offer swept to EXPIRED' $swept "status=$st"
 Write-Host ''
 Write-Host '=== 8. restore fixtures ==='
 foreach ($f in $files) {
-    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "F:\Code\java-ee-course\final-microservices\sql\$f" -NoNewWindow -Wait | Out-Null
+    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "$PSScriptRoot\..\sql\$f" -NoNewWindow -Wait | Out-Null
 }
 $r = Api $gw 'GET' '/api/wallet' (Login 'buyer1' '123456') $null
 Check 'fixture restored (1200)' ($r.body.data.balance -eq 1200) "balance=$($r.body.data.balance)"

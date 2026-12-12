@@ -23,6 +23,9 @@ public final class RedisKeys {
     /** @brief 幂等键：trade:idem:{bizType}:{key}（B7 使用） */
     public static final String IDEMPOTENT = PREFIX + "idem:";
 
+    /** @brief 用户令牌有效起始时间戳（毫秒）：登录时间早于此值的令牌强制失效 */
+    public static final String TOKEN_VALID_AFTER = PREFIX + "auth:valid-after:";
+
     private RedisKeys() {
         throw new IllegalStateException("常量类禁止实例化");
     }

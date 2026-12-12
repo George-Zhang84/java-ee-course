@@ -1,6 +1,8 @@
 package com.zhj.cloud.gateway.config;
 
+import com.alibaba.csp.sentinel.adapter.gateway.common.SentinelGatewayConstants;
 import com.alibaba.csp.sentinel.adapter.gateway.common.rule.GatewayFlowRule;
+import com.alibaba.csp.sentinel.adapter.gateway.common.rule.GatewayParamFlowItem;
 import com.alibaba.csp.sentinel.adapter.gateway.common.rule.GatewayRuleManager;
 import com.alibaba.csp.sentinel.adapter.gateway.sc.callback.GatewayCallbackManager;
 import com.alibaba.csp.sentinel.adapter.spring.webflux.callback.WebFluxCallbackManager;
@@ -35,7 +37,7 @@ public class SentinelGatewayConfig {
 
     private static final Logger log = LoggerFactory.getLogger(SentinelGatewayConfig.class);
 
-    /** @brief 认证路由限流阈值（QPS），故意设小，便于演示与回归 */
+    /** @brief 认证路由限流阈值（每个客户端 IP 的 QPS），故意设小，便于演示与回归 */
     private static final int AUTH_QPS = 5;
 
     /** @brief 商品浏览路由限流阈值（QPS） */
@@ -47,7 +49,11 @@ public class SentinelGatewayConfig {
     @PostConstruct
     public void init() {
         Set<GatewayFlowRule> rules = new HashSet<>();
-        rules.add(new GatewayFlowRule("auth").setCount(AUTH_QPS).setIntervalSec(1));
+        // 认证路由按客户端 IP 分别计数：全局阈值会让一个刷接口的客户端把所有人都挡在登录页外。
+        // 取的是 TCP 对端地址；经 nginx 转发时所有请求同一来源，退化为全局阈值，应在 nginx 层另行限流。
+        rules.add(new GatewayFlowRule("auth").setCount(AUTH_QPS).setIntervalSec(1)
+                .setParamItem(new GatewayParamFlowItem()
+                        .setParseStrategy(SentinelGatewayConstants.PARAM_PARSE_STRATEGY_CLIENT_IP)));
         rules.add(new GatewayFlowRule("product").setCount(PRODUCT_QPS).setIntervalSec(1));
         GatewayRuleManager.loadRules(rules);
 
@@ -65,6 +71,6 @@ public class SentinelGatewayConfig {
                         .contentType(MediaType.APPLICATION_JSON)
                         .bodyValue(Result.<Void>fail(ResultCode.TOO_MANY_REQUESTS)));
 
-        log.info("Sentinel 网关限流规则已加载：auth={}qps, product={}qps", AUTH_QPS, PRODUCT_QPS);
+        log.info("Sentinel 网关限流规则已加载：auth={}qps/IP, product={}qps", AUTH_QPS, PRODUCT_QPS);
     }
 }

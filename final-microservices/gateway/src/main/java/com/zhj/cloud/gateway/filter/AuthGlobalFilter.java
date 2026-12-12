@@ -79,6 +79,12 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
                     ResultCode.UNAUTHORIZED, "登录已失效，请重新登录");
         }
         LoginUser user = token == null ? null : jwtUtils.parseQuietly(token);
+        // 用户级失效：管理员重置密码 / 禁用账号 / 改角色权限、或用户自己改密后，之前签发的令牌全部作废
+        if (user != null && tokenBlacklist.isInvalidatedByUser(user.getUserId(), user.getIssuedAt())) {
+            log.debug("令牌早于用户失效时间 path={} userId={}", path, user.getUserId());
+            return GatewayErrorWriter.write(exchange, HttpStatus.UNAUTHORIZED,
+                    ResultCode.UNAUTHORIZED, "登录状态已失效，请重新登录");
+        }
 
         if (user == null && !isPublic(method, path)) {
             String message = token == null ? "未登录，请先登录" : "登录已过期，请重新登录";

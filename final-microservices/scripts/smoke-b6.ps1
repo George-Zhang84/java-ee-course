@@ -63,7 +63,7 @@ $files = @('10-user-schema.sql','11-user-data.sql','20-product-schema.sql','21-p
            '30-wallet-schema.sql','31-wallet-data.sql','40-order-schema.sql','41-order-data.sql',
            '50-notify-schema.sql','51-notify-data.sql')
 foreach ($f in $files) {
-    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "F:\Code\java-ee-course\final-microservices\sql\$f" -NoNewWindow -Wait | Out-Null
+    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "$PSScriptRoot\..\sql\$f" -NoNewWindow -Wait | Out-Null
 }
 Write-Host 'fixtures reset'
 
@@ -167,7 +167,7 @@ Check 're-delivered message back to SENT' ($status -eq 'SENT') "status=$status"
 Write-Host ''
 Write-Host '=== 8. restore fixtures ==='
 foreach ($f in $files) {
-    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "F:\Code\java-ee-course\final-microservices\sql\$f" -NoNewWindow -Wait | Out-Null
+    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "$PSScriptRoot\..\sql\$f" -NoNewWindow -Wait | Out-Null
 }
 $n = (Sql "SELECT COUNT(*) FROM notify_db.notification;").Trim()
 Check 'fixture restored: 3 notifications' ($n -eq '3') "count=$n"

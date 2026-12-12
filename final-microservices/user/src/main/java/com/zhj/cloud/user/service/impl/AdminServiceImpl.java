@@ -6,7 +6,9 @@ import com.zhj.cloud.common.exception.BizException;
 import com.zhj.cloud.common.result.PageResult;
 import com.zhj.cloud.common.result.Result;
 import com.zhj.cloud.common.result.ResultCode;
+import com.zhj.cloud.common.config.SecurityProperties;
 import com.zhj.cloud.common.security.LoginUser;
+import com.zhj.cloud.common.security.TokenBlacklist;
 import com.zhj.cloud.common.security.UserContext;
 import com.zhj.cloud.user.client.WalletClient;
 import com.zhj.cloud.user.dto.AdminUserResponse;
@@ -30,6 +32,8 @@ import com.zhj.cloud.user.mapper.SysPermissionMapper;
 import com.zhj.cloud.user.mapper.SysRoleMapper;
 import com.zhj.cloud.user.mapper.SysRolePermissionMapper;
 import com.zhj.cloud.user.mapper.SysUserMapper;
+import com.zhj.cloud.user.mapper.SysUserRoleMapper;
+import com.zhj.cloud.user.entity.SysUserRole;
 import com.zhj.cloud.user.service.AdminService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -107,6 +111,15 @@ public class AdminServiceImpl implements AdminService {
     }
 
     /**
+     * @brief 让指定用户此前签发的令牌全部失效（Redis 不可用时仅记日志）
+     * @param userId 用户 id
+     */
+    private void invalidateTokens(Long userId) {
+        tokenBlacklist.invalidateUser(userId, System.currentTimeMillis(),
+                securityProperties.getJwt().getExpireSeconds() * 1000L);
+    }
+
+    /**
      * @brief 校验当前操作者有权管理目标账号
      *
      * 规则：普通账号（级别 0）任何具备接口权限的管理员都可以管理；
@@ -139,6 +152,9 @@ public class AdminServiceImpl implements AdminService {
     private final LoginLogMapper loginLogMapper;
     private final PasswordEncoder passwordEncoder;
     private final WalletClient walletClient;
+    private final TokenBlacklist tokenBlacklist;
+    private final SysUserRoleMapper userRoleMapper;
+    private final SecurityProperties securityProperties;
 
     @Override
     public PageResult<AdminUserResponse> pageUsers(UserQuery query) {
@@ -218,6 +234,10 @@ public class AdminServiceImpl implements AdminService {
         requireManageable(userId);
         user.setStatus(status);
         userMapper.updateById(user);
+        if (status != null && status != 1) {
+            // 禁用后该用户已签发的令牌全部作废，否则在令牌过期前仍可继续操作
+            invalidateTokens(userId);
+        }
         log.info("用户状态变更 userId={} status={} operator={}", userId, status,
                 current == null ? null : current.getUsername());
     }
@@ -232,6 +252,8 @@ public class AdminServiceImpl implements AdminService {
         String plain = randomPassword(10);
         user.setPassword(passwordEncoder.encode(plain));
         userMapper.updateById(user);
+        // 重置密码通常意味着账号可能被盗用，旧令牌必须立即失效
+        invalidateTokens(userId);
         log.info("管理员重置密码 userId={} username={}", userId, user.getUsername());
         return plain;
     }
@@ -295,6 +317,9 @@ public class AdminServiceImpl implements AdminService {
             relation.setPermissionId(permissionId);
             rolePermissionMapper.insert(relation);
         }
+        // 权限码写在令牌里：不让旧令牌失效的话，被收回的权限在令牌过期前仍然可用
+        userRoleMapper.selectList(Wrappers.<SysUserRole>lambdaQuery().eq(SysUserRole::getRoleId, roleId))
+                .forEach(relation -> invalidateTokens(relation.getUserId()));
         log.info("角色权限更新 roleId={} count={}", roleId,
                 permissionIds == null ? 0 : permissionIds.size());
     }

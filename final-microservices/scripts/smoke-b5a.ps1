@@ -47,7 +47,7 @@ function Login($username, $password) {
 
 Write-Host '=== 0. reset fixtures ==='
 foreach ($f in @('10-user-schema.sql','11-user-data.sql','20-product-schema.sql','21-product-data.sql','30-wallet-schema.sql','31-wallet-data.sql','40-order-schema.sql','41-order-data.sql')) {
-    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "F:\Code\java-ee-course\final-microservices\sql\$f" -NoNewWindow -Wait | Out-Null
+    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "$PSScriptRoot\..\sql\$f" -NoNewWindow -Wait | Out-Null
 }
 Write-Host 'all fixtures reset'
 
@@ -133,7 +133,7 @@ Check 'outbox events written' ([int]$outbox -ge 4) "count=$outbox types=$types"
 Write-Host ''
 Write-Host '=== 9. restore fixtures ==='
 foreach ($f in @('10-user-schema.sql','11-user-data.sql','20-product-schema.sql','21-product-data.sql','30-wallet-schema.sql','31-wallet-data.sql','40-order-schema.sql','41-order-data.sql')) {
-    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "F:\Code\java-ee-course\final-microservices\sql\$f" -NoNewWindow -Wait | Out-Null
+    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "$PSScriptRoot\..\sql\$f" -NoNewWindow -Wait | Out-Null
 }
 $r = Api $gw 'GET' '/api/wallet' (Login 'buyer1' '123456') $null
 Check 'fixture restored (1200)' ($r.body.data.balance -eq 1200) "balance=$($r.body.data.balance)"

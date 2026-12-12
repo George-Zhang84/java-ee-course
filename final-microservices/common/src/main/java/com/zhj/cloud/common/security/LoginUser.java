@@ -39,6 +39,12 @@ public class LoginUser {
     @Builder.Default
     private Set<String> permissions = new LinkedHashSet<>();
 
+    /** @brief 令牌签发时间（毫秒，JWT iat 精度为秒）；仅网关解析令牌时填充，下游为 null */
+    private Long issuedAt;
+
+    /** @brief 令牌过期时间（毫秒）；仅网关 / 认证服务解析令牌时填充，下游为 null */
+    private Long expireAt;
+
     /**
      * @brief 判断是否具备某个角色
      * @param role 角色码

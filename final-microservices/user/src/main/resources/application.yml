@@ -13,6 +13,12 @@ spring:
       maximum-pool-size: 6
       minimum-idle: 1
       connection-timeout: 3000
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      timeout: 1s
+      connect-timeout: 1s
   cloud:
     nacos:
       discovery:
@@ -45,6 +51,9 @@ mybatis-plus:
 
 trade:
   security:
+    jwt:
+      # user 服务不签发令牌，这里只用有效期计算"用户级失效记录"的保留时长；须与网关一致
+      expire-seconds: ${JWT_EXPIRE:7200}
     internal:
       secret: ${INTERNAL_SIGN_SECRET:dev-only-internal-sign-secret-please-change}
       max-skew-seconds: 300
@@ -53,10 +62,11 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        # 只暴露健康检查：metrics/info 会泄露 JVM、依赖版本等内部信息
+        include: health
   endpoint:
     health:
-      show-details: always
+      show-details: when-authorized
 
 logging:
   level:

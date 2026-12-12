@@ -20,11 +20,14 @@ import java.util.Map;
  * @brief 本地消息表投递任务（可靠事件最终一致性的"执行者"）
  *
  * <p>每 15 秒扫描一次 PENDING 消息并投递到 notify 服务。失败按指数退避
- * （30s / 60s / 120s …）重试，超过 5 次置 FAILED 等待人工处理。
+ * （15s / 30s / 60s …）重试，超过 5 次置 FAILED 等待人工处理。
  *
  * <p><b>为什么这不算"消息队列"却也能保证不丢</b>：消息与业务在一个数据库事务里落库，
  * 投递只是"把已落库的事实搬出去"。进程崩溃、notify 短暂不可用都只会导致延迟，
  * 不会导致消息消失——重启后扫描任务会继续把 PENDING 投完。
+ *
+ * <p><b>多实例</b>：投递前用条件更新抢占租约（{@link OutboxMapper#claim}），
+ * 抢不到的实例跳过该条；持有者崩溃时租约到期后可被重新抢占。
  *
  * <p><b>幂等</b>：每次投递带 {@code eventId:userId} 作为幂等键，
  * notify 侧用唯一索引裁决，重复投递只会被忽略。
@@ -43,6 +46,9 @@ public class OutboxRelayTask {
     /** @brief 最大重试次数 */
     private static final int MAX_RETRY = 5;
 
+    /** @brief 抢占租约时长（秒），须明显大于单条投递耗时 */
+    private static final long LEASE_SECONDS = 60L;
+
     private final OutboxMapper outboxMapper;
 
     private final NotifyClient notifyClient;
@@ -54,11 +60,16 @@ public class OutboxRelayTask {
      */
     @Scheduled(fixedDelayString = "${trade.order.outbox-scan-ms:15000}", initialDelay = 10000)
     public void relay() {
-        List<OutboxMessage> messages = outboxMapper.findPending(LocalDateTime.now(), BATCH_SIZE);
+        LocalDateTime now = LocalDateTime.now();
+        List<OutboxMessage> messages = outboxMapper.findPending(now, BATCH_SIZE);
         if (messages.isEmpty()) {
             return;
         }
         for (OutboxMessage message : messages) {
+            // 先抢租约再投递：多实例部署时同一条消息只会由一个实例处理
+            if (outboxMapper.claim(message.getId(), now, now.plusSeconds(LEASE_SECONDS)) == 0) {
+                continue;
+            }
             try {
                 deliver(message);
                 outboxMapper.markSent(message.getId());

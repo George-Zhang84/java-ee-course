@@ -44,7 +44,7 @@ function Login($username, $password) {
 }
 
 Write-Host '=== 0. reset fixture ==='
-$resetSql = 'F:\Code\java-ee-course\final-microservices\sql\99-reset-demo-data.sql'
+$resetSql = (Join-Path $PSScriptRoot '..\sql\99-reset-demo-data.sql')
 Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput $resetSql -NoNewWindow -Wait | Out-Null
 Write-Host 'fixture reset done'
 
@@ -118,7 +118,7 @@ Write-Host '=== restore fixture ==='
 foreach ($f in @('10-user-schema.sql', '11-user-data.sql')) {
     Start-Process -FilePath 'docker' `
         -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') `
-        -RedirectStandardInput "F:\Code\java-ee-course\final-microservices\sql\$f" -NoNewWindow -Wait | Out-Null
+        -RedirectStandardInput "$PSScriptRoot\..\sql\$f" -NoNewWindow -Wait | Out-Null
 }
 $r2 = Api $gw 'GET' '/api/admin/roles' $admin $null
 $restored = @($r2.body.data | Where-Object { $_.code -eq 'USER' })[0]

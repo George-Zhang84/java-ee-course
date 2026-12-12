@@ -90,6 +90,10 @@ public class JwtUtils {
         user.setUsername(claims.get(CLAIM_USERNAME, String.class));
         user.setRoles(readStringSet(claims.get(CLAIM_ROLES)));
         user.setPermissions(readStringSet(claims.get(CLAIM_PERMISSIONS)));
+        Date issuedAt = claims.getIssuedAt();
+        user.setIssuedAt(issuedAt == null ? null : issuedAt.getTime());
+        Date expiration = claims.getExpiration();
+        user.setExpireAt(expiration == null ? null : expiration.getTime());
         return user;
     }
 

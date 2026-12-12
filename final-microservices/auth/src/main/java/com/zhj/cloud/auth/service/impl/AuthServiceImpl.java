@@ -170,9 +170,11 @@ public class AuthServiceImpl implements AuthService {
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userMapper.updateById(user);
 
-        // 改密后旧令牌立即失效，强制重新登录
+        // 改密后当前令牌与该用户在其他设备上的令牌全部失效，强制重新登录
         revoke(rawToken);
-        log.info("用户 {} 修改密码成功，旧令牌已吊销", user.getUsername());
+        tokenBlacklist.invalidateUser(userId, System.currentTimeMillis(),
+                securityProperties.getJwt().getExpireSeconds() * 1000L);
+        log.info("用户 {} 修改密码成功，全部旧令牌已吊销", user.getUsername());
     }
 
     @Override
@@ -245,7 +247,13 @@ public class AuthServiceImpl implements AuthService {
         if (rawToken == null || rawToken.isBlank()) {
             return;
         }
-        long expireAt = System.currentTimeMillis() + securityProperties.getJwt().getExpireSeconds() * 1000L;
+        // 黑名单只需保留到令牌自身过期：优先取令牌里的 exp，解析失败（已过期 / 伪造）则无需吊销
+        LoginUser parsed = jwtUtils.parseQuietly(rawToken);
+        if (parsed == null) {
+            return;
+        }
+        long expireAt = parsed.getExpireAt() != null ? parsed.getExpireAt()
+                : System.currentTimeMillis() + securityProperties.getJwt().getExpireSeconds() * 1000L;
         tokenBlacklist.revoke(rawToken, expireAt);
     }
 }

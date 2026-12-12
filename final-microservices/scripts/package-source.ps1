@@ -2,10 +2,10 @@
 #   产出：<repo>\20240648张豪杰-期末-校园二手商品交易微服务平台.zip
 #   排除：构建产物、依赖、运行日志、上传文件、报告与视频素材、目录联接（node_modules junction）
 $ErrorActionPreference = 'Stop'
-$root = 'F:\Code\java-ee-course\final-microservices'
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $stage = Join-Path $env:TEMP ('trade-zip-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $dest = Join-Path $stage 'final-microservices'
-$zip = 'F:\Code\java-ee-course\20240648张豪杰-期末-校园二手商品交易微服务平台.zip'
+$zip = Join-Path (Split-Path $root -Parent) '20240648张豪杰-期末-校园二手商品交易微服务平台.zip'
 
 Write-Host "staging -> $stage"
 New-Item -ItemType Directory -Force -Path $dest | Out-Null

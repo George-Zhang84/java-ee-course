@@ -76,7 +76,7 @@ function SignedApi($method, $path, $userId) {
 
 Write-Host '=== 0. reset product fixture ==='
 foreach ($f in @('20-product-schema.sql', '21-product-data.sql')) {
-    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "F:\Code\java-ee-course\final-microservices\sql\$f" -NoNewWindow -Wait | Out-Null
+    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "$PSScriptRoot\..\sql\$f" -NoNewWindow -Wait | Out-Null
 }
 Write-Host 'product_db reset'
 
@@ -160,7 +160,7 @@ Check 'sold without lock -> false' ($r.body.data.success -eq $false) "success=$(
 Write-Host ''
 Write-Host '=== 9. restore fixture ==='
 foreach ($f in @('20-product-schema.sql', '21-product-data.sql')) {
-    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "F:\Code\java-ee-course\final-microservices\sql\$f" -NoNewWindow -Wait | Out-Null
+    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "$PSScriptRoot\..\sql\$f" -NoNewWindow -Wait | Out-Null
 }
 $r = Api $gw 'GET' '/api/products' $null $null
 Check 'fixture restored (3 ON_SALE)' ($r.body.data.total -eq 3) "total=$($r.body.data.total)"

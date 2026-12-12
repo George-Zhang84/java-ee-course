@@ -74,7 +74,7 @@ function SignedPost($path, $userId, $bodyObj) {
 
 Write-Host '=== 0. reset fixtures ==='
 foreach ($f in @('10-user-schema.sql', '11-user-data.sql', '30-wallet-schema.sql', '31-wallet-data.sql')) {
-    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "F:\Code\java-ee-course\final-microservices\sql\$f" -NoNewWindow -Wait | Out-Null
+    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "$PSScriptRoot\..\sql\$f" -NoNewWindow -Wait | Out-Null
 }
 Write-Host 'user_db + wallet_db reset'
 
@@ -153,7 +153,7 @@ Check 'me.balance is null' ($r.body.code -eq 0 -and $null -eq $r.body.data.balan
 Write-Host ''
 Write-Host '=== 9. restore fixtures ==='
 foreach ($f in @('10-user-schema.sql', '11-user-data.sql', '30-wallet-schema.sql', '31-wallet-data.sql')) {
-    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "F:\Code\java-ee-course\final-microservices\sql\$f" -NoNewWindow -Wait | Out-Null
+    Start-Process -FilePath 'docker' -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') -RedirectStandardInput "$PSScriptRoot\..\sql\$f" -NoNewWindow -Wait | Out-Null
 }
 $r = Api $gw 'GET' '/api/wallet' (Login 'buyer1' '123456') $null
 Check 'fixture restored (1200)' ($r.body.data.balance -eq 1200) "balance=$($r.body.data.balance)"

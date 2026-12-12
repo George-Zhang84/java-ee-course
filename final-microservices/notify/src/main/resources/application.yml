@@ -50,10 +50,11 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        # 只暴露健康检查：metrics/info 会泄露 JVM、依赖版本等内部信息
+        include: health
   endpoint:
     health:
-      show-details: always
+      show-details: when-authorized
 
 logging:
   level:

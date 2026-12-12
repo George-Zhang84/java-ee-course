@@ -43,7 +43,7 @@ function Api($base, $method, $path, $token, $bodyObj) {
 Write-Host '=== 0. reset fixture (idempotent) ==='
 # 上一轮用例若中途失败（例如改密后未能改回），会污染下一轮；这里先复位演示数据。
 # 用 SQL 文件而不是 mysql -e：命令行里的 '$2a$...' 会被 PowerShell 展开成空串，把密码写坏。
-$resetSql = 'F:\Code\java-ee-course\final-microservices\sql\99-reset-demo-data.sql'
+$resetSql = (Join-Path $PSScriptRoot '..\sql\99-reset-demo-data.sql')
 Start-Process -FilePath 'docker' `
     -ArgumentList @('exec','-i','mysql-rbac','mysql','-uroot','-p123456','--default-character-set=utf8mb4') `
     -RedirectStandardInput $resetSql -NoNewWindow -Wait | Out-Null
