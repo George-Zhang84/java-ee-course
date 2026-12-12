@@ -1,0 +1,462 @@
+# =============================================================================
+# trade 微服务 —— 一键部署编排（B9）
+#
+# 用法（在 deploy/ 目录下）：
+#   docker compose up -d
+#   docker compose ps
+#   docker compose logs -f gateway
+#   docker compose down            # 停服，保留数据卷
+#   docker compose down -v         # 停服 + 清库（下次启动重新执行 SQL）
+#
+# 约定：
+#   * 项目名 trade；自定义网络 trade-net（bridge），12 个服务全部加入。
+#   * 业务 jar 不打进镜像，而是由 compose 以只读方式挂载到 /app/app.jar，
+#     所以部署前必须先 `mvn -o -DskipTests package` 生成各模块 target/*.jar。
+#   * 业务镜像只有一个（trade-service:1.0.0），8 个服务共用；镜像里不含 jar。
+#   * 内存预算：业务 JVM 192m（gateway 256m），Nacos 256m，MySQL 512m，
+#     Redis 128m —— 宿主机 Docker VM 只有 7.57G 上限、实际空闲约 3G，
+#     因此本文件刻意不引入 Sentinel Dashboard / Seata / Zipkin。
+# =============================================================================
+
+name: trade
+
+# ---------------------------------------------------------------------------
+# 可复用的片段（x- 开头的顶层键不会被 compose 当成服务）
+# ---------------------------------------------------------------------------
+
+# 业务服务公共环境变量：连接信息全部走环境变量，与 application.yml 的占位符一一对应
+x-biz-env: &biz-env
+  TZ: Asia/Shanghai
+  DB_HOST: mysql
+  DB_PORT: "3306"
+  DB_USERNAME: ${DB_USERNAME:-root}
+  DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  NACOS_ADDR: nacos:8848
+  # 网关与全部业务服务必须一致，否则内部签名校验会 401
+  INTERNAL_SIGN_SECRET: ${INTERNAL_SIGN_SECRET:-dev-only-internal-sign-secret-please-change}
+
+# 业务服务公共定义：同一个 Dockerfile 构建同一个镜像
+x-biz-service: &biz-service
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+  image: ${SERVICE_IMAGE:-trade-service:1.0.0}
+  networks:
+    - trade-net
+  restart: unless-stopped
+
+# /actuator/health 的轮询节奏（Spring Boot 首次启动 + Nacos 注册较慢，给足 start_period）
+x-health-timing: &health-timing
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 120s
+
+# ---------------------------------------------------------------------------
+# 服务
+# ---------------------------------------------------------------------------
+services:
+  # ===== 三方依赖 =====
+  mysql:
+    image: ${MYSQL_IMAGE:-mysql:8.0}
+    # 字符集必须与 sql/*.sql 的 utf8mb4 一致，否则中文/emoji 会乱码
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+      - --max_connections=200
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
+      TZ: Asia/Shanghai
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # 注意：这里【不】把 ../sql 挂到 /docker-entrypoint-initdb.d/，原因见 init-db 服务。
+    healthcheck:
+      # -h 127.0.0.1 强制走 TCP：官方镜像初始化阶段会先起一个只开 socket、不开 TCP 的临时
+      # mysqld，用 TCP 探测才能等到“真正对外的 3306 就绪”。
+      # $$ 是 compose 的转义，容器内拿到的是 $MYSQL_ROOT_PASSWORD。
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 40s
+    restart: unless-stopped
+    networks:
+      - trade-net
+
+  redis:
+    image: ${REDIS_IMAGE:-redis:7-alpine}
+    # 限制 maxmemory，防止缓存把宿主机内存吃光（本项目只用来放令牌黑名单/限流计数）
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - "128mb"
+      - --maxmemory-policy
+      - allkeys-lru
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - trade-net
+
+  nacos:
+    image: ${NACOS_IMAGE:-nacos/nacos-server:v2.3.2}
+    environment:
+      MODE: standalone
+      # 课程/内网环境关闭鉴权；若对外暴露请改为 true 并配 NACOS_AUTH_TOKEN
+      NACOS_AUTH_ENABLE: "false"
+      # 256m 是 standalone 跑注册中心的下限，再大会挤占 8 个业务 JVM
+      JVM_XMS: 256m
+      JVM_XMX: 256m
+      JVM_XMN: 128m
+      JVM_MS: 64m
+      JVM_MMS: 128m
+      TZ: Asia/Shanghai
+    ports:
+      - "${NACOS_PORT:-8848}:8848" # HTTP 控制台 / OpenAPI
+      - "${NACOS_GRPC_PORT:-9848}:9848" # 2.x 客户端 gRPC 端口，不映射会导致注册端连不上
+    healthcheck:
+      # 该镜像实测有 curl（无 wget），所以用 curl；/v1/console/health/readiness 才是
+      # “可以注册服务了”的标志，/v1/console/health/liveness 在配置加载完之前就会 200。
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8848/nacos/v1/console/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - trade-net
+
+  # 一次性建库任务：按固定顺序执行 sql/ 下的 11 个脚本，成功后退出，业务服务才启动。
+  #
+  # 为什么不用官方的 /docker-entrypoint-initdb.d/ 自动执行？
+  #   1) 目录里实际还有一个 99-reset-demo-data.sql（自动化用例的演示数据复位脚本，
+  #      会重置 6 个演示账号密码并删除 flow* 账号），官方镜像按字典序会把 99 一起执行，
+  #      属于计划外副作用，部署不该带上它；
+  #   2) 官方镜像只在“数据卷为空”时执行，执行失败不会让 compose 阻断业务服务；
+  #   3) 这里用 service_completed_successfully 把“建库失败”变成硬失败，业务服务不会
+  #      带着半套表结构启动，日志里也不会出现一堆找不到表的异常。
+  # 顺序即 00 → 10 → 11 → 20 → 21 → 30 → 31 → 40 → 41 → 50 → 51，硬编码在本文件里。
+  init-db:
+    image: ${MYSQL_IMAGE:-mysql:8.0}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
+    volumes:
+      - ../sql:/sql:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        # 幂等保护：schema 脚本用的是裸 CREATE TABLE（没有 IF NOT EXISTS），
+        # 重复执行必然报错。卷已初始化过就直接跳过，避免第二次 up 时 init-db 失败。
+        ready=$$(mysql -h mysql -uroot -p"$$MYSQL_ROOT_PASSWORD" -N -s \
+          -e "SELECT COUNT(*) FROM information_schema.tables \
+              WHERE table_schema='user_db' AND table_name='sys_user'" 2>/dev/null || echo 0)
+        if [ "$$ready" = "1" ]; then
+          echo "[init-db] user_db.sys_user 已存在，跳过初始化"
+          exit 0
+        fi
+        for f in \
+          00-create-databases.sql \
+          10-user-schema.sql \
+          11-user-data.sql \
+          20-product-schema.sql \
+          21-product-data.sql \
+          30-wallet-schema.sql \
+          31-wallet-data.sql \
+          40-order-schema.sql \
+          41-order-data.sql \
+          50-notify-schema.sql \
+          51-notify-data.sql ; do
+          echo "[init-db] >>> /sql/$$f"
+          mysql -h mysql -uroot -p"$$MYSQL_ROOT_PASSWORD" \
+            --default-character-set=utf8mb4 < "/sql/$$f"
+        done
+        echo "[init-db] 全部 11 个脚本执行完成"
+    restart: "no"
+    networks:
+      - trade-net
+
+  # ===== 业务服务 =====
+  gateway:
+    <<: *biz-service
+    environment:
+      <<: *biz-env
+      # 仅网关需要 JWT_SECRET；换掉它会让所有已签发令牌立即失效
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-key-please-change-32bytes}
+      JWT_EXPIRE: ${JWT_EXPIRE:-7200}
+    ports:
+      - "8080:8080"
+    # ENTRYPOINT 是 `java -jar /app/app.jar`，这里整体覆盖成带内存参数的启动命令
+    command:
+      - java
+      - -Xmx256m
+      - -Xss256k
+      - -XX:+UseSerialGC
+      - -XX:TieredStopAtLevel=1
+      - -Duser.timezone=Asia/Shanghai
+      - -jar
+      - /app/app.jar
+    volumes:
+      - ../gateway/target/gateway-1.0.0.jar:/app/app.jar:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+    healthcheck:
+      <<: *health-timing
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/actuator/health"]
+
+  auth:
+    <<: *biz-service
+    environment: *biz-env
+    ports:
+      - "8101:8101"
+    command:
+      - java
+      - -Xmx192m
+      - -Xss256k
+      - -XX:+UseSerialGC
+      - -XX:TieredStopAtLevel=1
+      - -Duser.timezone=Asia/Shanghai
+      - -jar
+      - /app/app.jar
+    volumes:
+      - ../auth/target/auth-1.0.0.jar:/app/app.jar:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      init-db:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *health-timing
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8101/actuator/health"]
+
+  user:
+    <<: *biz-service
+    environment: *biz-env
+    ports:
+      - "8102:8102"
+    command:
+      - java
+      - -Xmx192m
+      - -Xss256k
+      - -XX:+UseSerialGC
+      - -XX:TieredStopAtLevel=1
+      - -Duser.timezone=Asia/Shanghai
+      - -jar
+      - /app/app.jar
+    volumes:
+      - ../user/target/user-1.0.0.jar:/app/app.jar:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      init-db:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *health-timing
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8102/actuator/health"]
+
+  product:
+    <<: *biz-service
+    environment: *biz-env
+    ports:
+      - "8103:8103"
+    command:
+      - java
+      - -Xmx192m
+      - -Xss256k
+      - -XX:+UseSerialGC
+      - -XX:TieredStopAtLevel=1
+      - -Duser.timezone=Asia/Shanghai
+      - -jar
+      - /app/app.jar
+    volumes:
+      - ../product/target/product-1.0.0.jar:/app/app.jar:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      init-db:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *health-timing
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8103/actuator/health"]
+
+  order:
+    <<: *biz-service
+    environment: *biz-env
+    ports:
+      - "8104:8104"
+    command:
+      - java
+      - -Xmx192m
+      - -Xss256k
+      - -XX:+UseSerialGC
+      - -XX:TieredStopAtLevel=1
+      - -Duser.timezone=Asia/Shanghai
+      - -jar
+      - /app/app.jar
+    volumes:
+      - ../order/target/order-1.0.0.jar:/app/app.jar:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      init-db:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *health-timing
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8104/actuator/health"]
+
+  file:
+    <<: *biz-service
+    environment:
+      TZ: Asia/Shanghai
+      NACOS_ADDR: nacos:8848
+      INTERNAL_SIGN_SECRET: ${INTERNAL_SIGN_SECRET:-dev-only-internal-sign-secret-please-change}
+      # 与 application.yml 的 file.upload-dir 默认值 ./uploads 对应（WORKDIR=/app）
+      FILE_UPLOAD_DIR: /app/uploads
+    ports:
+      - "8105:8105"
+    command:
+      - java
+      - -Xmx192m
+      - -Xss256k
+      - -XX:+UseSerialGC
+      - -XX:TieredStopAtLevel=1
+      - -Duser.timezone=Asia/Shanghai
+      - -jar
+      - /app/app.jar
+    volumes:
+      - ../file/target/file-1.0.0.jar:/app/app.jar:ro
+      # 上传文件落宿主机 uploads/，容器重建不丢图片；nginx 通过网关反代 /uploads
+      - ../uploads:/app/uploads
+    depends_on:
+      nacos:
+        condition: service_healthy
+    healthcheck:
+      <<: *health-timing
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8105/actuator/health"]
+
+  wallet:
+    <<: *biz-service
+    environment: *biz-env
+    ports:
+      - "8106:8106"
+    command:
+      - java
+      - -Xmx192m
+      - -Xss256k
+      - -XX:+UseSerialGC
+      - -XX:TieredStopAtLevel=1
+      - -Duser.timezone=Asia/Shanghai
+      - -jar
+      - /app/app.jar
+    volumes:
+      - ../wallet/target/wallet-1.0.0.jar:/app/app.jar:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      init-db:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *health-timing
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8106/actuator/health"]
+
+  notify:
+    <<: *biz-service
+    environment: *biz-env
+    ports:
+      - "8107:8107"
+    command:
+      - java
+      - -Xmx192m
+      - -Xss256k
+      - -XX:+UseSerialGC
+      - -XX:TieredStopAtLevel=1
+      - -Duser.timezone=Asia/Shanghai
+      - -jar
+      - /app/app.jar
+    volumes:
+      - ../notify/target/notify-1.0.0.jar:/app/app.jar:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      init-db:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *health-timing
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8107/actuator/health"]
+
+  # ===== 前端（nginx 托管 dist + 反代网关）=====
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    image: ${WEB_IMAGE:-trade-web:1.0.0}
+    ports:
+      - "${WEB_PORT:-80}:80"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      # nginx:alpine 自带 busybox wget，访问首页 200 即视为就绪
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    networks:
+      - trade-net
+
+# ---------------------------------------------------------------------------
+networks:
+  trade-net:
+    driver: bridge
+
+volumes:
+  mysql-data:
+  redis-data:

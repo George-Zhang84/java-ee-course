@@ -1,0 +1,27 @@
+# ====== 构建产物 ======
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# ====== 运行时目录 ======
+uploads/
+uploads.owners/
+logs/
+*.log
+
+# ====== 前端 ======
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.local
+
+# ====== 报告与文档（仅本地保留，不上传仓库）======
+docs/report/
+*.docx
+*.zip
+
+# ====== IDE ======
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

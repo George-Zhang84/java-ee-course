@@ -1,0 +1,118 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: trade-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      # 故障时快速失败，避免每个请求都等连接超时
+      timeout: 300ms
+      connect-timeout: 300ms
+  cloud:
+    nacos:
+      discovery:
+        # Docker 中宿主机名用 127.0.0.1；容器内运行服务时改为 nacos:8848
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+        # 容器内启动时注册到宿主机可达的地址
+        ip: ${INSTANCE_IP:}
+    sentinel:
+      # 提前初始化，避免第一次请求时才建规则与线程
+      eager: true
+      transport:
+        # 留空表示不连 dashboard；需要可视化时设置 SENTINEL_DASHBOARD=127.0.0.1:8858
+        dashboard: ${SENTINEL_DASHBOARD:}
+    gateway:
+      # 关闭按服务名自动路由，只走显式配置，避免把 actuator 等内部接口暴露出去
+      discovery:
+        locator:
+          enabled: false
+      routes:
+        - id: auth
+          uri: lb://trade-auth
+          predicates:
+            - Path=/api/auth/**
+
+        # 管理端商品接口必须先于 /api/admin/** 匹配，否则会被 user 服务截走
+        - id: admin-product
+          uri: lb://trade-product
+          predicates:
+            - Path=/api/admin/products/**
+
+        - id: admin
+          uri: lb://trade-user
+          predicates:
+            - Path=/api/admin/**
+
+        # 商品评价数据在 order 服务（评价与订单同库），必须排在 /api/products/** 之前
+        - id: product-reviews
+          uri: lb://trade-order
+          predicates:
+            - Path=/api/products/*/reviews
+
+        - id: product
+          uri: lb://trade-product
+          predicates:
+            - Path=/api/products/**,/api/categories/**,/api/favorites/**
+
+        # 文件服务：上传接口 + 静态访问（/uploads/** 是公开资源，见网关白名单）
+        - id: file
+          uri: lb://trade-file
+          predicates:
+            - Path=/api/upload/**
+
+        - id: file-static
+          uri: lb://trade-file
+          predicates:
+            - Path=/uploads/**
+
+        - id: order
+          uri: lb://trade-order
+          predicates:
+            - Path=/api/orders/**,/api/offers/**,/api/reviews/**
+
+        - id: wallet
+          uri: lb://trade-wallet
+          predicates:
+            - Path=/api/wallet/**
+
+        - id: notify
+          uri: lb://trade-notify
+          predicates:
+            - Path=/api/notifications/**
+
+trade:
+  cors:
+    # 允许跨域的前端来源，逗号分隔；部署到其他域名时通过环境变量覆盖
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost,http://127.0.0.1}
+  security:
+    jwt:
+      # 开发占位值；生产通过环境变量覆盖，长度必须 >= 32 字节
+      secret: ${JWT_SECRET:dev-only-jwt-secret-key-please-change-32bytes}
+      expire-seconds: ${JWT_EXPIRE:7200}
+    internal:
+      # 网关与各业务服务共享的内部签名密钥
+      secret: ${INTERNAL_SIGN_SECRET:dev-only-internal-sign-secret-please-change}
+      max-skew-seconds: 300
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # 只暴露 health，info/metrics/gateway 路由信息不对外可见
+        include: health
+  endpoint:
+    health:
+      # 详情只给认证用户看，匿名只拿到 UP/DOWN
+      show-details: when-authorized
+
+logging:
+  level:
+    org.springframework.cloud.gateway: info
+    com.zhj.cloud: debug
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{24} - %msg%n"

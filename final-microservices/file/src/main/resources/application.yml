@@ -1,0 +1,44 @@
+server:
+  port: 8105
+
+spring:
+  application:
+    name: trade-file
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 20MB
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+
+file:
+  # 存储根目录；生产可挂载宿主机卷或替换为 MinIO/OSS
+  upload-dir: ${FILE_UPLOAD_DIR:./uploads}
+  # 对外访问前缀，与前端 <img src> 保持一致
+  url-prefix: /uploads
+  max-size-mb: 5
+
+trade:
+  security:
+    internal:
+      secret: ${INTERNAL_SIGN_SECRET:dev-only-internal-sign-secret-please-change}
+      max-skew-seconds: 300
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.zhj.cloud: debug
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{24} - %msg%n"

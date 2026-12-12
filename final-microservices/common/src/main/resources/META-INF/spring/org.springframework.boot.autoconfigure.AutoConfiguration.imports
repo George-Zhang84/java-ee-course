@@ -1,0 +1,3 @@
+com.zhj.cloud.common.config.CommonWebAutoConfiguration
+com.zhj.cloud.common.config.CommonFeignAutoConfiguration
+com.zhj.cloud.common.config.CommonRedisAutoConfiguration
