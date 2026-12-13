@@ -63,4 +63,5 @@ logging:
   level:
     com.zhj.cloud: debug
   pattern:
-    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{24} - %msg%n"
+    # traceId 由 IdentityContextFilter 写入 MDC，打进每行日志才能按 traceId 跨服务检索
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] [%X{traceId:-}] %logger{24} - %msg%n"
