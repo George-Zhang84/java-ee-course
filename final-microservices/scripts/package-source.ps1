@@ -14,7 +14,7 @@ New-Item -ItemType Directory -Force -Path $dest | Out-Null
 # /XD 逐个传目录名，不能拼成一个字符串
 $roboArgs = @(
     $root, $dest, '/E', '/NFL', '/NDL', '/NJH', '/NJS', '/nc', '/ns', '/np', '/XJ',
-    '/XD', 'target', 'node_modules', 'dist', '.git', 'logs', 'uploads', 'report', '.idea',
+    '/XD', 'target', 'node_modules', 'dist', '.git', 'logs', 'uploads', 'uploads.owners', 'report', '.idea',
     '/XF', '*.docx', '*.mp4', '*.pdf', '*.log', '*.tmp'
 )
 & robocopy @roboArgs | Out-Null
@@ -55,5 +55,5 @@ foreach ($k in @('final-microservices\pom.xml', 'final-microservices\order\pom.x
     $hit = $names -contains $k
     Write-Host ("{0} {1}" -f ($(if ($hit) { '[OK]  ' } else { '[MISS]' })), $k)
 }
-$bad = $names | Where-Object { $_ -match 'node_modules|/target/|/logs/|/report/' }
+$bad = $names | Where-Object { $_ -match 'node_modules|/target/|/logs/|/report/|uploads\.owners' }
 Write-Host ("forbidden entries: {0}" -f @($bad).Count)
