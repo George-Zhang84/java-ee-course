@@ -346,13 +346,13 @@ public class BargainServiceImpl implements BargainService {
 
         Map<Long, ProductSnapshot> products = batchProducts(records.stream()
                 .map(BargainOffer::getProductId).toList());
-        Map<Long, String> nicknames = batchNicknames(records.stream()
+        Map<Long, UserClient.UserBrief> users = batchUsers(records.stream()
                 .flatMap(o -> java.util.stream.Stream.of(o.getBuyerId(), o.getSellerId()))
                 .toList());
         Long currentUserId = UserContext.userId();
 
         List<OfferResponse> list = records.stream()
-                .map(offer -> toResponse(offer, products.get(offer.getProductId()), nicknames, currentUserId))
+                .map(offer -> toResponse(offer, products.get(offer.getProductId()), users, currentUserId))
                 .toList();
         return PageResult.of(list, result.getTotal(), result.getCurrent(), result.getSize());
     }
@@ -361,13 +361,15 @@ public class BargainServiceImpl implements BargainService {
      * @brief 组装单条报价响应
      * @param offer 报价单
      * @param product 商品快照
-     * @param nicknames 昵称表
+     * @param users 用户简要信息表（昵称、信用分）
      * @param currentUserId 当前用户
      * @return 响应
      */
     private OfferResponse toResponse(BargainOffer offer, ProductSnapshot product,
-                                     Map<Long, String> nicknames, Long currentUserId) {
+                                     Map<Long, UserClient.UserBrief> users, Long currentUserId) {
         boolean pending = PENDING.equals(offer.getStatus());
+        UserClient.UserBrief buyer = users.get(offer.getBuyerId());
+        UserClient.UserBrief seller = users.get(offer.getSellerId());
         return OfferResponse.builder()
                 .id(offer.getId())
                 .productId(offer.getProductId())
@@ -379,9 +381,10 @@ public class BargainServiceImpl implements BargainService {
                 .status(offer.getStatus())
                 .statusText(statusText(offer.getStatus()))
                 .buyerId(offer.getBuyerId())
-                .buyerNickname(nicknames.get(offer.getBuyerId()))
+                .buyerNickname(buyer == null ? null : buyer.getNickname())
+                .buyerCreditScore(buyer == null ? null : buyer.getCreditScore())
                 .sellerId(offer.getSellerId())
-                .sellerNickname(nicknames.get(offer.getSellerId()))
+                .sellerNickname(seller == null ? null : seller.getNickname())
                 .expireTime(offer.getExpireTime())
                 .handledTime(offer.getHandledTime())
                 .createTime(offer.getCreateTime())
@@ -414,11 +417,11 @@ public class BargainServiceImpl implements BargainService {
     }
 
     /**
-     * @brief 批量查询昵称
+     * @brief 批量查询用户简要信息（昵称、信用分），失败降级为空表
      * @param userIds 用户 id
-     * @return 用户 id → 昵称
+     * @return 用户 id → 简要信息
      */
-    private Map<Long, String> batchNicknames(Collection<Long> userIds) {
+    private Map<Long, UserClient.UserBrief> batchUsers(Collection<Long> userIds) {
         List<Long> distinct = userIds.stream().filter(Objects::nonNull).distinct().toList();
         if (distinct.isEmpty()) {
             return Map.of();
@@ -428,11 +431,10 @@ public class BargainServiceImpl implements BargainService {
                     distinct.stream().map(String::valueOf).collect(Collectors.joining(",")));
             if (result != null && result.isSuccess() && result.getData() != null) {
                 return result.getData().stream()
-                        .collect(Collectors.toMap(UserClient.UserBrief::getId,
-                                brief -> brief.getNickname() == null ? "" : brief.getNickname(), (a, b) -> a));
+                        .collect(Collectors.toMap(UserClient.UserBrief::getId, brief -> brief, (a, b) -> a));
             }
         } catch (Exception ex) {
-            log.warn("批量查询昵称失败：{}", ex.getMessage());
+            log.warn("批量查询用户信息失败：{}", ex.getMessage());
         }
         return Map.of();
     }

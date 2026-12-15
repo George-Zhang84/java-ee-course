@@ -42,6 +42,9 @@ public class OfferResponse {
 
     private String buyerNickname;
 
+    /** @brief 出价买家的信用分，供卖家决定接受或拒绝；用户服务不可用时为 null */
+    private Integer buyerCreditScore;
+
     private Long sellerId;
 
     private String sellerNickname;

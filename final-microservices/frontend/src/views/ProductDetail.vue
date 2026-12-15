@@ -57,31 +57,39 @@
           </el-descriptions>
 
           <div class="actions">
+            <!-- 交易中 / 已售出的商品仍可查看，但不再显示购买与议价入口 -->
             <el-button
+              v-if="product.status === 'ON_SALE'"
               type="primary"
               size="large"
-              :disabled="product.status !== 'ON_SALE'"
               :loading="buying"
               @click="onBuy"
             >
               立即购买
             </el-button>
             <el-button
-              v-if="product.allowBargain === 1"
+              v-if="product.status === 'ON_SALE' && product.allowBargain === 1"
               type="warning"
               size="large"
               plain
-              :disabled="product.status !== 'ON_SALE'"
               @click="openOffer"
             >
               我要砍价
             </el-button>
-            <el-button size="large" @click="toggleFavorite">
+            <!-- 只能收藏在售商品；已收藏的仍可取消 -->
+            <el-button v-if="product.status === 'ON_SALE' || product.favorited" size="large" @click="toggleFavorite">
               <el-icon><StarFilled v-if="product.favorited" color="#ffb400" /><Star v-else /></el-icon>
               <span class="ml6">{{ product.favorited ? '已收藏' : '收藏' }}</span>
             </el-button>
           </div>
 
+          <el-alert
+            v-if="product.status === 'LOCKED'"
+            type="warning"
+            :closable="false"
+            title="该商品正在交易中，暂不可购买"
+            class="mt12"
+          />
           <el-alert
             v-if="product.status === 'SOLD'"
             type="info"

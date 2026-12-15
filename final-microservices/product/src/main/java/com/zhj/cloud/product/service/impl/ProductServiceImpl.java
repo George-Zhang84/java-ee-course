@@ -117,8 +117,9 @@ public class ProductServiceImpl implements ProductService {
                 && user.getUserId().equals(product.getSellerId());
         boolean admin = isAdmin(user);
 
-        // 非公开状态只对卖家本人与管理员可见，其余一律 404（不泄露"存在但被隐藏"）
-        if (!STATUS_ON_SALE.equals(product.getStatus()) && !owner && !admin) {
+        // 在售、交易中、已售出对所有人可见（买家下单后仍能回看商品）；
+        // 待审核、被驳回、已下架只对卖家本人与管理员可见，其余一律 404（不泄露"存在但被隐藏"）
+        if (!isPubliclyVisible(product.getStatus()) && !owner && !admin) {
             throw new BizException(ResultCode.NOT_FOUND, "商品不存在或已下架");
         }
 
@@ -461,6 +462,19 @@ public class ProductServiceImpl implements ProductService {
      */
     private boolean isAdmin(LoginUser user) {
         return user != null && (user.hasRole("ADMIN") || user.hasRole("SUPER_ADMIN"));
+    }
+
+    /**
+     * @brief 商品详情是否对任意访客公开
+     *
+     * <p>在售、交易中、已售出都是通过审核的公开商品，展示它们不泄露隐私；
+     * 待审核、被驳回、已下架属于卖家私有状态，不公开。
+     *
+     * @param status 商品状态
+     * @return 公开返回 true
+     */
+    private boolean isPubliclyVisible(String status) {
+        return STATUS_ON_SALE.equals(status) || STATUS_LOCKED.equals(status) || STATUS_SOLD.equals(status);
     }
 
     /**

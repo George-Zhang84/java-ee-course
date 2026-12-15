@@ -22,6 +22,16 @@
             <div v-if="o.message" class="offer-msg">买家留言：{{ o.message }}</div>
             <div class="text-sub">
               {{ tab === 'received' ? '买家：' + o.buyerNickname : '卖家：' + o.sellerNickname }}
+              <!-- 卖家处理报价时参考买家信用分；用户服务降级时不显示 -->
+              <el-tooltip
+                v-if="tab === 'received' && o.buyerCreditScore != null"
+                content="初始 100 分：好评（4~5 星）+1，差评（1~2 星）-2，区间 0~150"
+                placement="top"
+              >
+                <el-tag size="small" :type="o.buyerCreditScore >= 100 ? 'success' : 'warning'" effect="plain" class="credit-tag">
+                  信用 {{ o.buyerCreditScore }}
+                </el-tag>
+              </el-tooltip>
               · {{ fromNow(o.createTime) }}
               · 有效期至 {{ dateTime(o.expireTime) }}
             </div>
@@ -189,6 +199,10 @@ onMounted(load)
 
 .ml {
   margin-left: 8px;
+}
+
+.credit-tag {
+  margin-left: 4px;
 }
 
 .offer-msg {

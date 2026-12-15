@@ -119,7 +119,7 @@ public class ProductAssembler {
         return switch (status) {
             case "PENDING" -> "待审核";
             case "ON_SALE" -> "在售";
-            case "LOCKED" -> "已锁定";
+            case "LOCKED" -> "交易中";
             case "SOLD" -> "已售出";
             case "REJECTED" -> "已驳回";
             case "OFF_SHELF" -> "已下架";
