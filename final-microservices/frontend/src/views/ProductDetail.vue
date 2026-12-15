@@ -245,13 +245,14 @@ async function submitOffer() {
     offerVisible.value = false
     const data = res.data || {}
     if (data.autoAccepted) {
-      // 达到底价自动成交：直接引导去支付
+      // 达到底价自动成交：直接引导去支付。
+      // 注意不能再调 load()：跳转后 route.params.id 为空，会请求 /products/undefined
       ElMessage.success(data.message || '已达到卖家底价，自动成交')
       router.push({ path: '/orders', query: { highlight: data.orderId } })
     } else {
       ElMessage.success(data.message || '报价已发送，等待卖家回复')
+      load()
     }
-    load()
   } catch (e) {
     // 拦截器已提示（如次数上限、还有待处理报价）
   } finally {
@@ -277,11 +278,14 @@ async function toggleFavorite() {
 }
 
 async function load() {
+  // 先固定商品 id：两次请求之间若发生路由跳转，route.params.id 会变成 undefined
+  const id = route.params.id
+  if (!id) return
   loading.value = true
   try {
-    const res = await getProduct(route.params.id)
+    const res = await getProduct(id)
     product.value = res.data
-    const reviewRes = await listProductReviews(route.params.id, { page: 1, size: 10 })
+    const reviewRes = await listProductReviews(id, { page: 1, size: 10 })
     reviews.value = reviewRes.data?.records || []
     reviewTotal.value = reviewRes.data?.total || 0
   } catch (e) {
